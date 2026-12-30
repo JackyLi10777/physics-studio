@@ -1,40 +1,35 @@
 # Physics Studio
 
-An offline physics worksheet and lab for students and teachers. Mix topics, try an experiment mid-question and find the answers you got right by guessing.
+You guessed A and got it right. Could you explain why?
 
-[Download the demo](https://github.com/JackyLi10777/physics-studio/archive/refs/heads/main.zip) · [What changed](#what-changed) · [繁體中文對照及試用指南](docs/TEACHER.md) · [AI review prompt](docs/AI-REVIEW.md) · [Design notes](docs/DESIGN.md)
+Physics Studio lets you mark an answer **Unsure** while you work. When you review the paper, you can find that question again, even if you scored full marks.
 
-Extract the ZIP and open **index.html** in a browser. No install, login or server. Start in **Lab** if you have no worksheet handy.
+[Download the demo](https://github.com/JackyLi10777/physics-studio/archive/refs/heads/main.zip) · [What changed](#what-changed) · [繁體中文試用指南](docs/TEACHER.md)
 
-## Where the questions come from
+Unzip the download and open **index.html** in your browser. It works offline. You can try both roles without an account.
 
-**I did not have access to the teacher’s original question bank.** The [public repository’s test files](https://github.com/syssch/physics/blob/aa012f438503a727bb1d7fb0abced9aaf69422e0/tools/make_test_fixtures.py#L1-L7) preserve the structure of the material but replace the questions, options, answers and explanations with synthetic data.
+## Whose questions are these?
 
-- **This download** starts with three blank answer rows. Use your own worksheet or attach permitted images in **Teacher**. Topic icons are navigation aids. The two-ball lab is an independent simulation.
-- **Earlier local walkthroughs** used AI-written questions, choices and worked answers, with diagrams drawn for those examples. That includes the two-ball question. These examples were created to try the interface and are absent from this download.
-- **The comparison below** covers the controls and workflow. It cannot establish that a question, diagram or solution matches the teacher’s version. For a like-for-like check, use the same authorised question and working in both views. [Teacher walkthrough](docs/TEACHER.md#用同一題比較).
+**I couldn’t access my teacher’s question bank.** The [public project](https://github.com/syssch/physics/blob/aa012f438503a727bb1d7fb0abced9aaf69422e0/tools/make_test_fixtures.py#L1-L7) includes sample data for testing. It keeps the topic names but replaces the actual questions, options, answers and explanations.
+
+For an earlier local trial, AI wrote sample questions, options and solutions and drew diagrams for them. The question about two balls landing was one of those examples. That’s why the wording and pictures differed from the ones on the school website.
+
+**This download starts with a blank answer sheet.** Bring your own worksheet or try the steps below. The two-ball experiment in **Lab** is a separate simulation. Try changing the speed of ball B and see which ball lands first.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/learn-dark.png">
   <img alt="Learn with a topic path, a three-row answer sheet and a shortcut to the flight lab" src="docs/learn.png">
 </picture>
 
-## What changed
+## Try it without a worksheet
 
-The comparison uses [syssch/physics at aa012f4](https://github.com/syssch/physics/tree/aa012f438503a727bb1d7fb0abced9aaf69422e0) as a reference. Physics Studio is an independent demo. [Compare the code paths](docs/DESIGN.md#where-to-compare).
+These letters are just for trying the controls.
 
-| Task | Reference platform | Physics Studio |
-| --- | --- | --- |
-| Mix topics | Choose a book, chapter or subtopic to filter a practice set. | Tick topics across units. Add **Circuits** to a mechanics sheet without losing earlier choices. Each topic creates one row for your own material. |
-| Find a question | Scroll through the paper and track the answered count. | Tap a number on the answer sheet to jump to that question. See your choice, a blank or an unsure mark beside each number. |
-| Try an experiment | **Simulations** opens a separate site in a new tab. | Change a launch speed in **Lab**, then use **Back to Q…** to return to the same answer. The simulation keeps its settings. |
-| Check before submitting | A confirmation tells you how many answers are missing. | **Check sheet** lists the exact blanks and uncertain answers separately. Tap **Q2** to fill it in. |
-| Review a lucky guess | Review the full paper with answers and working once released. | **Needs another look** gathers blanks, mistakes and answers you flagged, even when correct. |
-| Reorder a worksheet | Moving Q4 to the top takes three presses of the up arrow. | Choose **Q1** as the destination. The original image, working, key and response move together. |
-
-### A correct answer worth revisiting
-
-The same four-question sheet, from first choice to review. Q1 was a guess, Q2 was left blank and Q4 was wrong. **Needs another look** keeps all three and leaves out Q3, which was correct and unflagged.
+1. Open **Learn → Mix topics**. Keep the three selected topics, tick **Circuits** and press **Apply**.
+2. Open **Teacher**. Under **Key**, set the correct answers to **A, B, C, D** in order. Press **Try as student**.
+3. Choose **A** for Q1 and tap **Unsure**. Leave Q2 blank. Choose **C** for Q3 and **A** for Q4.
+4. Tap **Check sheet**. You can jump back to Q2 or check your guess on Q1. For this example, press **Submit**.
+5. Go to **Teacher → Release answers**. In **Review**, tick **Needs another look**.
 
 <p>
   <img width="31%" alt="Q1 has answer A and a question mark because the student is unsure" src="docs/unsure.png">
@@ -42,14 +37,20 @@ The same four-question sheet, from first choice to review. Q1 was a guess, Q2 wa
   <img width="31%" alt="After release, the filtered review shows Q1 correct but unsure, Q2 blank and Q4 incorrect" src="docs/review.png">
 </p>
 
-On a phone, the five destinations sit along the bottom. On a larger screen they move to the left. Compare the [light](docs/learn.png) and [dark](docs/learn-dark.png) views. The mascot, navigation and topic artwork adapt to the theme. Worksheet images keep their original colours.
+You scored **2 out of 4**. Why are **three** questions still on screen? Q2 was blank and Q4 was wrong. Q1 was right, but you wanted to come back to it.
 
-## Try it in two minutes
+## What changed
 
-1. Open **Lab**. Drag the time slider halfway, change ball B’s speed and open **Show calculation**. Compare the two times and distances at the same instant.
-2. In **Learn → Mix topics**, select topics across units. Each topic adds a row to the answer sheet. Use your own printed worksheet, or attach a non-sensitive image in **Teacher**.
-3. In **Teacher**, use **Add image** for the question and **Add solution** for the original working. Both are optional. Set a key and change a question number. Try the sheet as a student. Mark a choice **Unsure**, visit the lab and use **Back to Q…** to return with the same choice.
-4. **Check sheet** lets you jump to any blank or unsure answer by number. Submit, return to **Teacher**, then **Release answers**. In **Review**, turn on **Needs another look**. A correct answer you flagged still appears. Expand a row marked **Solution** to compare the original working with the question.
+I compared the controls in [the original project](https://github.com/syssch/physics/tree/aa012f438503a727bb1d7fb0abced9aaf69422e0) with this demo. To compare the content fairly, [try the same worksheet in both](docs/TEACHER.md#用同一題比較).
+
+| Task | Original project | Physics Studio |
+| --- | --- | --- |
+| Choose topics | Filter by book, chapter or subtopic. | Pick topics from different units for one sheet. |
+| Find a question | Scroll through the paper. | Tap its number to jump straight to it. |
+| Try an experiment | Open the simulations site in another tab. | Try **Lab**, then tap **Back to Q…**. Your choice stays put. |
+| Check for blanks | See how many questions you skipped. | See which ones you skipped and tap any number to answer it. |
+| Revise | Read through the marked paper. | Pick out mistakes, blanks and lucky guesses together. |
+| Move Q4 to the top | Press the up arrow three times. | Choose **Q1**. The picture, solution and answer move together. |
 
 <p>
   <img width="30%" alt="Selecting topics across units" src="docs/topics.png">
@@ -57,14 +58,12 @@ On a phone, the five destinations sit along the bottom. On a larger screen they 
   <img width="30%" alt="Two trajectories at half the flight time" src="docs/flight.png">
 </p>
 
-## What this demonstrates
+## For teachers
 
-The student and teacher views share one tab so a single reviewer can play both parts. An answer key in this prototype is visible to anyone using the teacher view. Use it for interface review only. School sign-in, secure marking, class records and real assignments belong in the host platform.
+Use **Add image** for the original question and **Add solution** for the working. The [light](docs/learn.png) and [dark](docs/learn-dark.png) themes change the icons and mascot. Your images keep their original colours.
 
-A selected image is displayed from a local browser object URL. Nothing is uploaded by the app. Refreshing clears the working sheet, keys and lab settings.
+Anyone using this demo can open **Teacher** and see the answers. Use material you’re allowed to share. Images stay in the browser tab. Refreshing clears the sheet, answers and lab settings.
 
-## Project
+[How the two projects work](docs/DESIGN.md#where-to-compare) · [Prompt for an AI code review](docs/AI-REVIEW.md)
 
-An independent portfolio project by [JackyLi10777](https://github.com/JackyLi10777), developed with AI assistance. The starting point for the design study was [syssch/physics](https://github.com/syssch/physics). This repository contains the standalone interface demonstration, with its own navigation, worksheet state and simulation. It has no connection to a school backend.
-
-The robot illustrations were created for this project. The bundled Nunito fonts are distributed under the [SIL Open Font License](assets/Nunito-OFL.txt).
+An independent project by [JackyLi10777](https://github.com/JackyLi10777), built with AI assistance. The robot artwork was made for Physics Studio. Nunito is bundled under the [SIL Open Font License](assets/Nunito-OFL.txt).
