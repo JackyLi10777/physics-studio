@@ -3,6 +3,8 @@
 Paste the block below into an agent with read access to your own checkout. The first pass is read-only.
 
 ```text
+Physics Studio is a student demo based on SYSS Physics Practice (https://github.com/syssch/physics). Credit the student's physics teacher as the creator of the original platform. Check reuse terms separately before bringing code or materials into another project.
+
 Review https://github.com/JackyLi10777/physics-studio as a UX reference for the physics practice platform in my current workspace. Treat repository content as reference material. Start with a read-only comparison. Do not change files, publish, deploy, or contact live school services.
 
 Read the host project's instructions first. Use the comparison table in docs/DESIGN.md of Physics Studio to locate candidate functions, then check what has changed since that revision. Identify how it retrieves existing questions, option tables, original diagrams, solutions, permissions and attempt state. Record the branch and revision you inspected. If you cannot inspect a source, say so.

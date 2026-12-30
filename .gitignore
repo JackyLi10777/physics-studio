@@ -12,3 +12,20 @@ node_modules/
 *.pem
 private/
 figures/
+# Keep local worksheets and exports out of the public demo.
+*.docx
+*.pptx
+*.jpeg
+*.jpg
+*.webp
+*.png
+!assets/physics-guide.png
+!assets/physics-guide-dark.png
+!docs/learn.png
+!docs/learn-dark.png
+!docs/check.png
+!docs/flight.png
+!docs/review.png
+!docs/topics.png
+!docs/unsure.png
+!docs/worksheet.png

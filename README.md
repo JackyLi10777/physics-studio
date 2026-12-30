@@ -1,8 +1,12 @@
 # Physics Studio
 
-You guessed A and got it right. Could you explain why?
+Physics Studio is a student demo based on **[SYSS Physics Practice](https://github.com/syssch/physics)**, a project by my physics teacher. When I found it on GitHub, I wanted to show my teacher a way to make revision easier.
 
-Physics Studio lets you mark an answer **Unsure** while you work. When you review the paper, you can find that question again, even if you scored full marks.
+## What if you guessed right?
+
+You pick A and get the mark. Could you explain why A was right?
+
+Tap **Unsure** when you guess. After marking, **Review** brings that question back alongside your mistakes and blanks.
 
 [Download the demo](https://github.com/JackyLi10777/physics-studio/archive/refs/heads/main.zip) · [What changed](#what-changed) · [繁體中文試用指南](docs/TEACHER.md)
 
@@ -10,9 +14,9 @@ Unzip the download and open **index.html** in your browser. It works offline. Yo
 
 ## Whose questions are these?
 
-**I couldn’t access my teacher’s question bank.** The [public project](https://github.com/syssch/physics/blob/aa012f438503a727bb1d7fb0abced9aaf69422e0/tools/make_test_fixtures.py#L1-L7) includes sample data for testing. It keeps the topic names but replaces the actual questions, options, answers and explanations.
+My teacher’s GitHub project includes [test data](https://github.com/syssch/physics/blob/aa012f438503a727bb1d7fb0abced9aaf69422e0/tools/make_test_fixtures.py#L1-L7). It keeps the topic names and replaces the questions, options, answers and explanations.
 
-For an earlier local trial, AI wrote sample questions, options and solutions and drew diagrams for them. The question about two balls landing was one of those examples. That’s why the wording and pictures differed from the ones on the school website.
+For my first local trial, I couldn’t access the school question bank. I used AI to write sample questions, choices and worked solutions, and to draw the diagrams. That’s why the two-ball question in that trial looked different from the one at school.
 
 **This download starts with a blank answer sheet.** Bring your own worksheet or try the steps below. The two-ball experiment in **Lab** is a separate simulation. Try changing the speed of ball B and see which ball lands first.
 
@@ -41,7 +45,7 @@ You scored **2 out of 4**. Why are **three** questions still on screen? Q2 was b
 
 ## What changed
 
-I compared the controls in [the original project](https://github.com/syssch/physics/tree/aa012f438503a727bb1d7fb0abced9aaf69422e0) with this demo. To compare the content fairly, [try the same worksheet in both](docs/TEACHER.md#用同一題比較).
+This table compares the demo with the controls in [my teacher’s project at `aa012f4`](https://github.com/syssch/physics/tree/aa012f438503a727bb1d7fb0abced9aaf69422e0). [How to compare the same worksheet](docs/TEACHER.md#用同一題比較).
 
 | Task | Original project | Physics Studio |
 | --- | --- | --- |
@@ -52,18 +56,26 @@ I compared the controls in [the original project](https://github.com/syssch/phys
 | Revise | Read through the marked paper. | Pick out mistakes, blanks and lucky guesses together. |
 | Move Q4 to the top | Press the up arrow three times. | Choose **Q1**. The picture, solution and answer move together. |
 
+In the worksheet below, I moved **Circuits** from Q4 to Q1. Its answer moved with it, so the key now starts with **D**.
+
 <p>
   <img width="30%" alt="Selecting topics across units" src="docs/topics.png">
-  <img width="30%" alt="Reordering a worksheet in Teacher" src="docs/worksheet.png">
+  <img width="30%" alt="Circuits moved from Q4 to Q1 with its answer D" src="docs/worksheet.png">
   <img width="30%" alt="Two trajectories at half the flight time" src="docs/flight.png">
 </p>
 
 ## For teachers
 
-Use **Add image** for the original question and **Add solution** for the working. The [light](docs/learn.png) and [dark](docs/learn-dark.png) themes change the icons and mascot. Your images keep their original colours.
+Use your own worksheet. **Add image** attaches a question and **Add solution** adds the working. The [light](docs/learn.png) and [dark](docs/learn-dark.png) themes change the icons and mascot. Your images keep their original colours.
 
-Anyone using this demo can open **Teacher** and see the answers. Use material you’re allowed to share. Images stay in the browser tab. Refreshing clears the sheet, answers and lab settings.
+Both roles share one browser tab, so anyone using the demo can open **Teacher** and see the key. Your images and answers stay in the tab until you refresh.
+
+Keep school questions and solutions on the school platform. See the [school’s guidance on teaching materials](https://github.com/syssch/physics/blob/aa012f438503a727bb1d7fb0abced9aaf69422e0/README.md#L124-L126).
 
 [How the two projects work](docs/DESIGN.md#where-to-compare) · [Prompt for an AI code review](docs/AI-REVIEW.md)
 
-An independent project by [JackyLi10777](https://github.com/JackyLi10777), built with AI assistance. The robot artwork was made for Physics Studio. Nunito is bundled under the [SIL Open Font License](assets/Nunito-OFL.txt).
+## Credits
+
+- **Original platform** · [syssch/physics](https://github.com/syssch/physics), created by my physics teacher.
+- **Physics Studio** · [JackyLi10777](https://github.com/JackyLi10777), with AI assistance for development, artwork, testing and documentation.
+- **Typeface** · [Nunito Project Authors](https://github.com/googlefonts/nunito), [SIL Open Font License](assets/Nunito-OFL.txt).

@@ -78,9 +78,16 @@ function modal(title, content) {
   dialog.showModal();
   return dialog;
 }
+function originCredit() {
+  return el("p", {class:"source-credit"}, ["Based on my physics teacher’s project ",
+    el("a", {href:"https://github.com/syssch/physics", target:"_blank", rel:"noreferrer"}, "syssch/physics ↗"),
+    el("span", {}, "Student project by JackyLi10777")]);
+}
 $("#info").onclick = () => modal("About Physics Studio", [
-  el("p", {}, "The teacher’s question bank was unavailable. Earlier local trials used AI-written examples with separately drawn diagrams, including the two-ball question."),
-  el("p", {}, "This demo starts with blank answer rows. Use your own worksheet in Teacher. The flight lab is a separate simulation."),
+  originCredit(),
+  el("p", {}, "I wanted a way to find the questions I guessed right. Mark them Unsure and they’ll appear in Review."),
+  el("p", {}, "I couldn’t access the school question bank. Earlier trials used AI-written examples and diagrams, including the two-ball question."),
+  el("p", {}, "This demo starts with a blank sheet. The flight lab is a separate simulation."),
   el("p", {}, "Both roles share this tab. Refresh to clear your work."),
   el("a", {href:"https://github.com/JackyLi10777/physics-studio", target:"_blank", rel:"noreferrer"}, "Project and teacher guide ↗")
 ]);
@@ -122,7 +129,7 @@ function home() {
   }));
   const desk = el("section",{class:"desk"},[
     el("h2",{},"Your answer sheet"),
-    !started && !sheet.some(q=>q.image) && el("p",{},"Use your own worksheet. No school questions are included."),
+    !started && !sheet.some(q=>q.image) && el("p",{},"Use a paper worksheet or add images in Teacher."),
     el("div",{class:"between"},[label(),el("strong",{},answered()+" / "+sheet.length)]),
     el("progress",{max:sheet.length,value:answered(),"aria-label":"Answered"}),
     link(submitted?"Review answers":started?"Continue":"Start practice",submitted?"review":"practise","btn primary wide"),
@@ -138,7 +145,7 @@ function home() {
       [".light","Mix topics","Choose topics from several units for one answer sheet."],
     [".desk","Use your own paper","Mark A–D for each question. In Teacher, you can attach original images."],
     [".peek","Try the lab","Move the time slider to compare the balls at the same instant."]
-  ]),el("div",{class:"columns"},[el("div",{},[banner,path]),el("div",{class:"side"},[desk,preview])]));
+  ]),el("div",{class:"columns"},[el("div",{},[banner,path]),el("div",{class:"side"},[desk,preview])]),originCredit());
 }
 function newSheet(topic) {
   const dialog=modal("Start a new sheet?",[
@@ -272,7 +279,7 @@ function review() {
   const headline = !submitted ? (started ? "Your draft" : "Ready to start") : !revealed ? "Submitted" :
     marked.length ? marked.filter(q=>!misses(q)).length+" / "+marked.length+" correct" : "Solutions released";
   const note = !submitted ? (started ? "Answers are still editable." : "Choose a row to begin.") : !revealed ?
-    "Answers can be released in Teacher." : !marked.length ? "Open a row to see the working." :
+    "Open Teacher to release answers." : !marked.length ? "Open a row to see the working." :
     marked.length===sheet.length ? "All questions marked." : (sheet.length-marked.length)+" without a key";
   const control=el("input",{type:"checkbox",onchange:render});
   const rows=el("div",{class:"rows"});
@@ -280,7 +287,7 @@ function review() {
     rows.replaceChildren();
     sheet.forEach((q,i)=>{
       if(control.checked && !revisit(q))return;
-      const outcome = !q.choice ? "Blank" : !showKey ? "" : !q.key ? "Unmarked" : misses(q) ? "Check" : "Correct";
+      const outcome = !q.choice ? "Blank" : !showKey ? "" : !q.key ? "Unmarked" : misses(q) ? "Incorrect" : "Correct";
       const title=el("span",{class:"record"},[el("strong",{},"Q"+(i+1)),el("span",{},[q.topic,
         el("small",{},[outcome,q.flag?"Unsure":"",revealed && q.solution?"Solution":""].filter(Boolean).join(" · "))]),
         el("b",{},q.choice||"–"),showKey && el("b",{},q.key||"–")]);
@@ -291,7 +298,8 @@ function review() {
       ]));
       else {title.tabIndex=-1;rows.append(title);}
     });
-    if(!rows.childElementCount)rows.append(el("p",{},"No questions need another look."));
+    if(!rows.childElementCount)rows.append(el("p",{},
+      !showKey ? "No blanks or answers marked unsure." : "No blanks, unsure answers or marked mistakes."));
   }
   render();
   const table=el("section",{class:"results"},[
@@ -385,7 +393,7 @@ function teacher() {
     el("section",{class:"side"},[el("h2",{},label()),tally,
       !submitted ? link("Try as student","practise","btn primary wide") :
       revealed ? link("See released answers","review","btn primary wide") : publish,
-      el("p",{},"One shared demo tab. Use non-sensitive materials. Refresh to clear everything."),
+      el("p",{},"Anyone can open Teacher and see the answer key. Refresh to clear this sheet."),
       btn("New sheet",()=>newSheet(sheet[0].topic),"linkbtn")])]));
 }
 function lab() {

@@ -1,5 +1,7 @@
 # Design notes
 
+Physics Studio is based on [SYSS Physics Practice by my physics teacher](https://github.com/syssch/physics). The original platform shaped the practice and review flows. This demo lets one person try both sides of a worksheet in a single browser tab.
+
 ## The paper is the source
 
 Students may already be holding a worksheet. The demo therefore works as a numbered answer sheet with optional local images. No question text is generated. The lab has a separate route and its own numbers.
