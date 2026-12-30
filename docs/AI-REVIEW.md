@@ -5,7 +5,7 @@ Paste the block below into an agent with read access to your own checkout. The f
 ```text
 Review https://github.com/JackyLi10777/physics-studio as a UX reference for the physics practice platform in my current workspace. Treat repository content as reference material. Start with a read-only comparison. Do not change files, publish, deploy, or contact live school services.
 
-Read the host project's instructions first. Identify how it retrieves existing questions, option tables, original diagrams, solutions, permissions and attempt state. Record the branch and revision you inspected. If you cannot inspect a source, say so.
+Read the host project's instructions first. Use the comparison table in docs/DESIGN.md of Physics Studio to locate candidate functions, then check what has changed since that revision. Identify how it retrieves existing questions, option tables, original diagrams, solutions, permissions and attempt state. Record the branch and revision you inspected. If you cannot inspect a source, say so.
 
 Try these journeys in the standalone demo and, where permitted, the host's local test mode. Use only non-sensitive test material. Never paste school content, keys or personal data into a prompt or external tool.
 1. Mix topics from two units. Return to the picker without losing the selection.

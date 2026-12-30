@@ -27,8 +27,15 @@ An unsure mark belongs to the student. A key belongs to the worksheet. Review in
 | `tour.js`, `tour.css` | Optional spotlight tour, keyboard dismissal and scroll restoration |
 | `lab.js`, `lab.css` | Horizontal launch model and controls |
 
-## Moving ideas into a school platform
+## Where to compare
 
-Use the platform's stable question IDs, server-issued attempts and existing marking service. Recheck release status when returning to a result. Keep unapproved solutions out of the client entirely. A classroom projection should exclude private notes, student names and keys until the teacher deliberately reveals them.
+These links point to [syssch/physics at aa012f4](https://github.com/syssch/physics/tree/aa012f438503a727bb1d7fb0abced9aaf69422e0), the version used for this design study. Check the current checkout before proposing changes.
 
-The demonstration intentionally has no server, permissions, database, telemetry or build step. Its role switch is for one reviewer on one device. No changes to the reference platform are needed to try it.
+| Try in Physics Studio | Starting point in the reference platform | What to check |
+| --- | --- | --- |
+| Leave a blank, flag a different question and use **Check sheet**. | [runQuiz](https://github.com/syssch/physics/blob/aa012f438503a727bb1d7fb0abced9aaf69422e0/js/quiz.js#L11) already keeps responses by question ID and confirms unanswered submissions. | Can a student go straight to the blank and keep their other answers? Keep confidence marks separate from answers sent for marking. |
+| Move the last worksheet row to the top. | [questionPicker](https://github.com/syssch/physics/blob/aa012f438503a727bb1d7fb0abced9aaf69422e0/js/teacher.js#L335) already reorders IDs for assignments and papers. | Can a teacher move a question in one action as well as one place at a time? Verify the same order in the paper and key. |
+| Review an unsure but correct answer before and after release. | [showReview](https://github.com/syssch/physics/blob/aa012f438503a727bb1d7fb0abced9aaf69422e0/js/quiz.js#L58) passes released material to [renderQuestion](https://github.com/syssch/physics/blob/aa012f438503a727bb1d7fb0abced9aaf69422e0/js/questions.js#L179). [getReview](https://github.com/syssch/physics/blob/aa012f438503a727bb1d7fb0abced9aaf69422e0/functions/index.js#L651) and [canReveal](https://github.com/syssch/physics/blob/aa012f438503a727bb1d7fb0abced9aaf69422e0/functions/index.js#L153) govern access. | Keep the existing question renderer, diagrams, solution and feedback actions. Before release, the student may see their own flag but no correctness or working. |
+| Choose topics from different units. | [practicePanel](https://github.com/syssch/physics/blob/aa012f438503a727bb1d7fb0abced9aaf69422e0/js/student.js#L72) sends single filters to [startPractice](https://github.com/syssch/physics/blob/aa012f438503a727bb1d7fb0abced9aaf69422e0/functions/index.js#L208). | A mixed draw needs server support. Check chapter access, exclusions for open assignments, overlapping topics and a short supply of questions before offering a count. |
+
+For a first trial, try the jump to the first blank with a synthetic worksheet. It fits within the existing answer flow and can be assessed without changing the question bank or marking service. The demo's local image picker and shared role switch are only there to let one person try both sides offline.
