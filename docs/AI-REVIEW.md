@@ -9,9 +9,9 @@ Read the host project's instructions first. Identify how it retrieves existing q
 
 Try these journeys in the standalone demo and, where permitted, the host's local test mode. Use only non-sensitive test material. Never paste school content, keys or personal data into a prompt or external tool.
 1. Mix topics from two units. Return to the picker without losing the selection.
-2. Move a worksheet row. Check that the image, selection and key still belong to the same item.
+2. Attach two non-sensitive test images as a question and a solution. Move the row. Check that both images, selection and key still belong to the same item.
 3. Flag an answer as unsure, visit the lab, then resume on the same question.
-4. Submit with a blank. Compare the review before and after release. Include an unsure answer that was correct.
+4. Submit with a blank. Compare the review before and after release. Include an unsure answer that was correct. Check that the solution appears in the student view only after release.
 5. On a narrow phone, select enough topics to scroll. Jump from the last number on the answer sheet to its question, then use “add an image in Teacher”. Verify the matching row is visible and focused. Try keyboard navigation, dark mode and reduced motion. Close a tour halfway through.
 
 Keep the original bank, wording, diagrams, options and worked solutions unchanged. Never reconstruct a missing question or image. Lab values describe the simulation only. Preserve server-side marking, release rules, student privacy and assignment permissions. The demo has one shared tab and exposes the teacher controls deliberately. Do not copy its trust model into the school site.

@@ -51,7 +51,7 @@ function art(topic) {
     Circuits:"battery", Interference:"fringes", Refraction:"critical-angle"}[topic];
   return subjectIcon(topic, variant);
 }
-const blank = topic => ({ topic, choice: "", flag: false, key: "", image: "" });
+const blank = topic => ({ topic, choice: "", flag: false, key: "", image: "", solution: "" });
 let unit = 0, index = 0, submitted = false, revealed = false, started = false, labState;
 let sheet = ["Projectile motion", "Momentum & collisions", "Heat capacity"].map(blank);
 let dispose = () => {};
@@ -112,7 +112,7 @@ function home() {
       index=question;
       if(!submitted) return go("practise");
       const row = ".rows > :nth-child("+(index+1)+")";
-      go("review",row+(sheet[index].image?" summary":""));
+      go("review",row+(sheet[index].image || (revealed && sheet[index].solution)?" summary":""));
     },"step");
     return el("li",{},entry);
   }));
@@ -157,7 +157,7 @@ function mix(extra) {
   const apply = btn("Apply",()=>{
     const next = sheet.filter(q=>selection.has(q.topic));
     for (const topic of selection) if(!next.some(q=>q.topic===topic)) next.push(blank(topic));
-    const loss = sheet.some(q=>!next.includes(q) && (q.choice || q.flag || q.image || q.key));
+    const loss = sheet.some(q=>!next.includes(q) && (q.choice || q.flag || q.image || q.solution || q.key));
     if (loss && !confirm("Remove the deselected rows and their answers, keys and images?")) return;
     const current = sheet[index];
     sheet.filter(q=>!next.includes(q)).forEach(releaseImage);
@@ -198,12 +198,13 @@ function navigatorGrid() {
   return el("section",{class:"desk"},[el("h2",{},"Answer sheet"),grid,
     el("p",{},answered()+" of "+sheet.length+" answered · "+flagged()+" unsure")]);
 }
-function photo(q,i) {
-  const image = () => el("img",{src:q.image,alt:"Worksheet question "+(i+1)});
+function photo(q,i,field="image") {
+  const label=(field==="image"?"Question ":"Solution to Q")+(i+1);
+  const image = () => el("img",{src:q[field],alt:label});
   const viewer = btn(image(),()=>{
-    const dlg=modal("Question "+(i+1),[btn(image(),e=>e.currentTarget.classList.toggle("full"),"zoom")]);
+    const dlg=modal(label,[btn(image(),e=>e.currentTarget.classList.toggle("full"),"zoom")]);
     dlg.className="viewer";
-  },"photo",{"aria-label":"Enlarge question "+(i+1)});
+  },"photo",{"aria-label":"Enlarge "+label.toLowerCase()});
   return viewer;
 }
 function practise() {
@@ -248,24 +249,29 @@ function practise() {
 }
 function review() {
   const marked = sheet.filter(q=>q.key);
+  const showKey = revealed && marked.length>0;
   const misses = q => revealed && q.key && q.choice!==q.key;
   const revisit = q => !q.choice || q.flag || misses(q);
   const headline = !submitted ? (started ? "Your draft" : "Ready to start") : !revealed ? "Submitted" :
-    marked.filter(q=>!misses(q)).length+" / "+marked.length+" correct";
+    marked.length ? marked.filter(q=>!misses(q)).length+" / "+marked.length+" correct" : "Solutions released";
   const note = !submitted ? (started ? "Answers are still editable." : "Choose a row to begin.") : !revealed ?
-    "Answers can be released in Teacher." : (sheet.length-marked.length)+" without a key";
+    "Answers can be released in Teacher." : !marked.length ? "Open a row to see the working." :
+    marked.length===sheet.length ? "All questions marked." : (sheet.length-marked.length)+" without a key";
   const control=el("input",{type:"checkbox",onchange:render});
   const rows=el("div",{class:"rows"});
   function render(){
     rows.replaceChildren();
     sheet.forEach((q,i)=>{
       if(control.checked && !revisit(q))return;
-      const outcome = !q.choice ? "Blank" : !revealed ? "" : !q.key ? "Unmarked" : misses(q) ? "Check" : "Correct";
+      const outcome = !q.choice ? "Blank" : !showKey ? "" : !q.key ? "Unmarked" : misses(q) ? "Check" : "Correct";
       const title=el("span",{class:"record"},[el("strong",{},"Q"+(i+1)),el("span",{},[q.topic,
-        el("small",{},[outcome,q.flag?(outcome?" · Unsure":"Unsure"):""])]),
-        el("b",{},q.choice||"–"),revealed && el("b",{},q.key||"–")]);
+        el("small",{},[outcome,q.flag?"Unsure":"",revealed && q.solution?"Solution":""].filter(Boolean).join(" · "))]),
+        el("b",{},q.choice||"–"),showKey && el("b",{},q.key||"–")]);
       if (!submitted) rows.append(btn(title,()=>{index=i;go("practise");},"row"));
-      else if(q.image) rows.append(el("details",{},[el("summary",{},title),photo(q,i)]));
+      else if(q.image || (revealed && q.solution)) rows.append(el("details",{},[
+        el("summary",{},title),q.image && photo(q,i),
+        revealed && q.solution && el("section",{class:"working-image"},[el("h3",{},"Worked solution"),photo(q,i,"solution")])
+      ]));
       else {title.tabIndex=-1;rows.append(title);}
     });
     if(!rows.childElementCount)rows.append(el("p",{},"No questions need another look."));
@@ -273,12 +279,12 @@ function review() {
   render();
   const table=el("section",{class:"results"},[
     el("label",{class:"toggle"},[control,"Needs another look"]),
-    el("div",{class:"record legend"+(revealed?" with-key":"")},[el("span",{},"No."),el("span",{},"Topic"),el("b",{},"Yours"),revealed && el("b",{},"Key")]),
+    el("div",{class:"record legend"+(showKey?" with-key":"")},[el("span",{},"No."),el("span",{},"Topic"),el("b",{},"Yours"),showKey && el("b",{},"Key")]),
     rows
   ]);
   const next=el("section",{class:"side"},[el("h2",{},headline),el("p",{},note),
     submitted ? btn("Practise again",()=>{
-      const dialog=modal("Start another attempt?",[el("p",{},"Keep the topics and images. Clear your choices and flags."),
+      const dialog=modal("Start another attempt?",[el("p",{},"Keep the topics, images and keys. Clear your choices and flags."),
         btn("Start again",()=>{
           sheet.forEach(q=>{q.flag=false;q.choice="";});
           submitted=revealed=false;index=0;
@@ -293,7 +299,37 @@ function review() {
 }
 function releaseImage(q) {
   if(q.image) URL.revokeObjectURL(q.image);
-  q.image="";
+  if(q.solution) URL.revokeObjectURL(q.solution);
+}
+function attachment(q,i,field) {
+  const label=field==="image"?"image":"solution";
+  const selector=".editor li:nth-child("+(i+1)+") ."+field+" button";
+  const input=el("input",{type:"file",accept:"image/png,image/jpeg,image/webp",hidden:true,onchange:()=>{
+    const file=input.files[0];
+    if(!file)return;
+    input.value="";
+    if(!["image/png","image/jpeg","image/webp"].includes(file.type))return notice("Choose a PNG, JPEG or WebP image.");
+    const url=URL.createObjectURL(file);
+    const image=new Image();
+    image.onload=()=>{
+      if(!input.isConnected){URL.revokeObjectURL(url);return;}
+      q[field]=url;
+      draw(selector);
+    };
+    image.onerror=()=>{URL.revokeObjectURL(url);notice("This image could not be opened.");};
+    image.src=url;
+  }});
+  const editable=field==="image"?!submitted:!revealed;
+  const action=(q[field]?"Remove ":"Add ")+label;
+  return el("div",{class:"attachment "+field},[
+    q[field] && photo(q,i,field),
+    editable && btn(action,()=>{
+      if(!q[field])return input.click();
+      URL.revokeObjectURL(q[field]);
+      q[field]="";
+      draw(selector);
+    },"linkbtn",{"aria-label":action+" for Q"+(i+1)}),input
+  ]);
 }
 function teacher() {
   const list=el("ol",{class:"editor"});
@@ -302,7 +338,9 @@ function teacher() {
   const tally=el("p");
   function update(){
     tally.textContent=count()+" of "+sheet.length+" keys set";
-    publish.disabled=!count();
+    const solutions=sheet.filter(q=>q.solution).length;
+    if(solutions)tally.textContent+=" · "+solutions+(solutions===1?" solution":" solutions");
+    publish.disabled=!count() && !solutions;
   }
   sheet.forEach((q,i)=>{
     const move=el("select",{"aria-label":"Position of question "+(i+1),disabled:submitted,onchange:()=>{
@@ -317,32 +355,12 @@ function teacher() {
     const key=el("select",{"aria-label":"Key for question "+(i+1),disabled:revealed,onchange:()=>{
       q.key=key.value;update();
     }},["",..."ABCD"].map(k=>el("option",{value:k,selected:q.key===k},k || "–")));
-    const input=el("input",{type:"file",accept:"image/png,image/jpeg,image/webp",hidden:true,onchange:()=>{
-      const file=input.files[0];
-      if(!file)return;
-      if(!["image/png","image/jpeg","image/webp"].includes(file.type))return notice("Choose a PNG, JPEG or WebP image.");
-      const url=URL.createObjectURL(file);
-      const image=new Image();
-      image.onload=()=>{
-        if(!input.isConnected){URL.revokeObjectURL(url);return;}
-        releaseImage(q);q.image=url;
-        draw(".editor li:nth-child("+(i+1)+") .photo");
-      };
-      image.onerror=()=>{URL.revokeObjectURL(url);notice("This image could not be opened.");};
-      image.src=url;
-    }});
-    const attachment=el("div",{class:"attachment"},[
-      q.image && photo(q,i),
-      !submitted && btn(q.image?"Remove image":"+ Add image",()=>{
-        if(!q.image)return input.click();
-        releaseImage(q);draw(".editor li:nth-child("+(i+1)+") .attachment button");
-      },"linkbtn"),input
-    ]);
-    list.append(el("li",{},[move,el("div",{},[el("strong",{},q.topic),attachment]),el("label",{},["Key ",key])]));
+    list.append(el("li",{},[move,el("div",{},[el("strong",{},q.topic),
+      el("div",{class:"attachments"},[attachment(q,i,"image"),attachment(q,i,"solution")])]),el("label",{},["Key ",key])]));
   });
   update();
   main.append(header("Teacher",[
-    [".editor","Prepare a paper","Select an existing image per row, or use a printed worksheet."],
+    [".editor","Prepare a paper","Use a printed worksheet or attach the original question images. Add worked solutions separately for review."],
     [".editor label","Optional answer key","You can add a key after submission, before releasing answers."],
     [".side","Walk through both roles","This demo uses the same tab for teacher and student."]
   ]),el("div",{class:"columns"},[

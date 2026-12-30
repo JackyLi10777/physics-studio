@@ -6,11 +6,11 @@ Students may already be holding a worksheet. The demo therefore works as a numbe
 
 ## A row keeps its identity
 
-In `studio.js`, the sheet is an ordered list of objects. The topic, selected file URL, choice, flag and optional key travel together. Moving a row changes its position. Before practice begins, the first row opens first. Once work has started the active row follows a move. Mixing topics retains the rows still selected.
+In `studio.js`, the sheet is an ordered list of objects. The topic, question and solution image URLs, choice, flag and optional key travel together. Moving a row changes its position. Before practice begins, the first row opens first. Once work has started the active row follows a move. Mixing topics retains the rows still selected.
 
 ## Confidence and correctness answer different questions
 
-An unsure mark belongs to the student. A key belongs to the worksheet. Review includes blanks and unsure marks before release, then adds mistakes. Only keyed rows count towards the score. A second attempt keeps the worksheet and clears responses.
+An unsure mark belongs to the student. A key belongs to the worksheet. Review includes blanks and unsure marks before release, then adds mistakes. The student view only shows attached solutions after release. A teacher can share the working without a letter key. Only keyed rows count towards the score. A second attempt keeps the worksheet and clears responses.
 
 ## One clock, two paths
 
