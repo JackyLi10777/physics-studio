@@ -1,76 +1,45 @@
-# 給物理科老師的試用指南
+# 老師試用指南
 
-我在 GitHub 找到老師開發的 [SYSS Physics Practice（syssch/physics）](https://github.com/syssch/physics)。我以這個項目為基礎，在 AI 協助下製作了 Physics Studio，想跟老師分享幾個方便同學溫習的想法。
+我以老師的 [SYSS Physics Practice](https://github.com/syssch/physics) 為基礎，嘗試改進交功課、溫習和課堂講解的流程。您可以在自己的電腦同時扮演學生和老師，看看同一份功課在兩邊如何顯示。
 
-## 猜對了，還記得哪一題沒有把握嗎？
+[複製英文指令給 AI 助手](TRY-LOCALLY.md) · [下載 ZIP](https://github.com/JackyLi10777/physics-studio/archive/refs/heads/main.zip) · [原平台與試用版對照](../README.md#what-changed)
 
-作答時按 **Unsure**，交卷後便可在 **Review** 一併重溫這些題目、錯題及漏答的題目。即使答對了，標記仍會保留。
+## 開啟試用班別
 
-[下載示範版](https://github.com/JackyLi10777/physics-studio/archive/refs/heads/main.zip)，解壓後開啟 **index.html**。可按 **Show me how** 查看操作提示，按 Esc 或 **Skip tour** 隨時離開。
+電腦需已安裝 [Node.js](https://nodejs.org/) 22.12 或以上版本及 npm。Windows 用戶解壓後可直接雙擊 **Start-Physics.cmd**。首次啟動會從 npm 和 GitHub 下載所需檔案，然後在瀏覽器開啟首頁。其他系統可按[手動啟動步驟](TRY-LOCALLY.md#manual-setup-on-windows-macos-or-linux)操作。
 
-## 題目從哪裏來？
+保留啟動視窗，用同一個網址開兩個分頁，分別選 **Try as student** 和 **Try as teacher**。兩邊共用模擬班別 4A Physics，毋須登入學校帳戶。
 
-**製作示範版時，我無法讀取老師的正式題庫。** 老師的公開程式碼提供了課程結構及[合成測試資料](https://github.com/syssch/physics/blob/aa012f438503a727bb1d7fb0abced9aaf69422e0/tools/make_test_fixtures.py#L1-L7)。測試檔中的題文、選項、答案和解題步驟都已經替換。
+我未能讀取老師的題庫，因此使用 AI 製作了 104 條示例題目、選項、答案、解題步驟和 6 幅題圖，包括兩球落地的例子。班內 12 名學生和交卷紀錄均屬虛構。
 
-早前在本機試用的題目、選項、答案及講解由 AI 另行編寫，題圖亦為示範另繪，包括「兩球何時落地」一題。所以當時的題目和插圖跟校內版本有分別。
+## 先試一次交功課
 
-**這份 GitHub 下載版沒有內置題庫。** 開啟時的三個課題是空白答題欄。課題插圖只供導覽，**Lab** 內的雙球實驗是獨立模擬。下表只比較操作方式。
+1. **學生 Alex**　開啟 **Assignments**，手機版在底部選 **Work**。在 **To do** 選 **Light at a boundary**。答一題後按左上角的 × 返回，清單會顯示 **1/3 answered**。按 **Resume** 接着作答。
+2. **交卷**　逐題作答時，按 **Review answers** 核對有沒有漏答。使用 **Full paper** 時，按 **Submit answers** 開啟核對畫面。確認交卷後，這份功課會移到 **Done**，解答仍待老師公布。
+3. **老師 Ms Lam**　在 **Classes** 找到同一份功課。按提交人數可查看學生名單，按功課名稱可查看每題的作答情況。選 **Release answers & solutions now** 並確認。
+4. **返回 Alex 的分頁**　在交卷結果按 **Check for answers**，或在 **Done** 重新開啟這份功課，便可查看三題的解答。
 
-## 用同一題比較
+## 再試一次派功課
 
-建議用自編工作紙試用。校內題目及解答請留在原平台使用，詳見[校方的教材使用說明](https://github.com/syssch/physics/blob/aa012f438503a727bb1d7fb0abced9aaf69422e0/README.md#L124-L126)。
+在 **4A Physics** 旁按 **New assignment**，填寫名稱，按 **Add question** 選兩題，再按 **Done**。調整題目次序時，可在 **Student preview** 查看學生會看到的內容。
 
-1. 選一條可供兩邊使用的題目，保留原圖、選項次序和解題步驟。
-2. 在下載版的 **Teacher → Mix topics** 只勾選相應課題。用同一份紙本工作紙，或按 **Add image** 選取包含完整題文及選項的原圖。按 **Add solution** 附上原有解題步驟，在 **Key** 選擇原答案。
-3. 按 **Try as student**，作答、標記及交卷，再從 **Teacher** 公布答案。在 **Review** 核對圖表細節、選項、答案及解題步驟。欠缺原圖或解答時，該項留待老師核對。
-4. 比較兩邊的顯示和操作，看看哪一步能節省時間，哪一步仍容易出錯。
+按 **Review assignment** 核對班別、限期及公布答案的時間，最後按 **Assign to 4A Physics**。學生的 **To do** 清單會出現新功課。若只想稍後繼續編輯，可按 **Save draft**，保留原來的分頁。
 
-## 和原平台有甚麼分別？
+![老師編排題目及查看學生預覽](builder.png)
 
-以下比較以[原平台公開版本 aa012f4](https://github.com/syssch/physics/tree/aa012f438503a727bb1d7fb0abced9aaf69422e0)為準。右欄的操作均可在獨立示範版試用。
+## 用全班的答案備課
 
-| 操作 | 原平台 | Physics Studio 示範版 |
-| --- | --- | --- |
-| 跨單元溫習 | 按課本、章節或分題篩選練習。 | 在 **Mix topics** 同時勾選力學、熱學及電學課題。每個課題佔一行，配合手上的工作紙使用。 |
-| 找回某一題 | 捲動整份練習，查看已答題數。 | 在答題紙按題號直達該題，也可看見已選答案和「？」標記。 |
-| 途中做實驗 | 在另一分頁開啟模擬實驗網站。 | 在 **Lab** 改變水平速度，按 **Back to Q…** 返回原題。答案、標記和實驗設定都會保留。 |
-| 交卷前核對 | 提示還有多少題未答。 | **Check sheet** 分列漏答及沒有把握的題目，按題號即可返回修改。 |
-| 找出碰巧答對的題目 | 公布答案後，逐題查看答案和解題步驟。 | 作答時先按 **Unsure**，重溫時勾選 **Needs another look**。即使答對，也會保留在清單內。 |
-| 老師調動題序 | 把第 4 題移至最前，須按三次向上箭嘴。 | 直接選擇第 1 位，原圖、解題步驟、正確答案和學生的選項會一起移動。 |
+開啟 **Flight & collisions**。試用開始時，12 人中有 11 人已交卷。選 **Class discussion**，查看最多人答錯的題目和常見錯誤選項。勾選要講解的題目，按 **Present selected** 試看投影畫面，或按 **Draft follow-up** 用所選題目草擬下一份練習。
 
-### 同一份答題紙，交卷前後看甚麼？
+![逐題比較答錯、漏答和最常選錯的答案](discussion.png)
 
-第 1 題選了 A，但沒有把握。第 2 題漏答。交卷前可分別按題號返回核對。老師公布答案後，第 1 題雖然答對，仍會與漏答的第 2 題、答錯的第 4 題一同列出。第 3 題答對且沒有標記，便可略過。
+## 手機上試兩個操作
+
+左圖是功課清單，可按限期找出下一份要交的功課。右圖是首頁 **Compare two launches**。改變 B 球的水平速度，按 **Show calculation**，看看為何兩球同時落地。
 
 <p>
-  <img width="31%" alt="作答時標記第 1 題" src="unsure.png">
-  <img width="31%" alt="交卷前分開列出漏答及沒有把握的題目" src="check.png">
-  <img width="31%" alt="公布答案後只重溫第 1、2、4 題" src="review.png">
+  <img src="work-phone.png" alt="深色模式下的功課清單" width="280">
+  <img src="launch.png" alt="改變兩球水平速度及查看計算過程" width="280">
 </p>
 
-可對照[淺色介面](learn.png)及[深色介面](learn-dark.png)。切換外觀時，導覽圖標、課題插圖和吉祥物會配合背景轉換，原題和解題圖片保持原色。
-
-## 沒有工作紙也可以先試
-
-在 **Lab** 把時間軸拉到中間，改變 B 球的水平速度，留意兩球的高度和飛行時間。展開 **Show calculation**，算式會跟隨時間軸更新。這是獨立模擬，數值只適用於畫面上的實驗。
-
-## 用現有工作紙試一次
-
-| 想試的操作 | 做法 |
-| --- | --- |
-| 跨課題練習 | 在 **Learn → Mix topics** 選擇不同單元的課題，按 **Apply**。每個課題佔答題紙一行。 |
-| 排列題序 | 在 **Teacher** 按題號選擇新位置。可直接對照紙本作答，也可用 **Add image** 在本機選取獲准使用的 PNG、JPEG 或 WebP 圖片。 |
-| 附上解題步驟 | 按 **Add solution** 選取已有的解題步驟圖。可單獨附圖，毋須另填答案。更改題序時，兩張圖及答案會一起移動。 |
-| 試用學生介面 | 在 **Key** 選擇答案，按 **Try as student**。選 A 至 D，按 **Unsure** 標記沒有把握的題目。 |
-| 跳到指定題目 | 在 **Answer sheet** 按題號，畫面會移至該題。要補上原圖，可按 **add an image in Teacher** 直接前往相應的一行。 |
-| 中途查閱 | 切換至 **Lab**，按頁頂的 **Back to Q…** 返回原題。剛才的答案及標記仍然保留。 |
-| 交卷與重溫 | 按 **Check sheet** 可直接按題號返回漏答或沒有把握的題目。核對後按 **Submit**。返回 **Teacher** 按 **Release answers**。在 **Review** 展開標有 **Solution** 的題目，便可對照原題和解題步驟。按圖片可放大。只有老師設定了正確答案的題目才計分。 |
-| 找回猜對的題目 | 在 **Review** 勾選 **Needs another look**，查看答錯、漏答或曾標記的題目。也可在 **Learn** 按已交卷的課題，直接查看該題的紀錄。 |
-
-學生和教師畫面共用同一個分頁，方便一人走完整個流程。任何人都可切換到教師畫面，請只用非敏感資料。重新整理網頁便會清除本次操作。示範版沒有連接校方題庫，也不會記錄學生成績。
-
-## 交給 AI 參考
-
-可先查看[操作與原平台程式對照表](DESIGN.md#where-to-compare)。表內連結指向當時參考的版本。
-
-將[英文指令](AI-REVIEW.md)貼給可讀取原平台程式碼的 AI 助手。建議先看兩者的操作差異，再由老師決定採用哪一項。原有題目、插圖、選項、評分方式及公布答案的權限均應保留。
+試用完畢，在啟動視窗按 **Ctrl+C**。再次啟動時，模擬班別會回復原來的狀態。若想研究其中一項改動，可把[英文審閱指令](AI-REVIEW.md)交給 AI 助手。

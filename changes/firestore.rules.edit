@@ -1,0 +1,8 @@
+@@ 91 2 2 @@
+      // Assignment resets go through resetSubmission to compare the displayed receipt.
+      allow delete: if isTeacher() && resource.data.mode == "practice";
+@@ 118 2 1 @@
+    // sendFeedback and handleFeedback compare the message revision before writing.
+@@ 122 4 0 @@
+@@ 127 1 1 @@
+      allow create, update: if false;

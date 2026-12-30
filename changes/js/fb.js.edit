@@ -1,0 +1,7 @@
+@@ 37 0 2 @@
+  checkAnswer: call("checkAnswer"),
+  checkDiscussion: call("checkDiscussion"),
+@@ 38 0 1 @@
+  resetSubmission: call("resetSubmission"),
+@@ 41 0 1 @@
+  handleFeedback: call("handleFeedback"),

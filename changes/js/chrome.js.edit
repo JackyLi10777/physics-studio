@@ -1,0 +1,212 @@
+@@ 3 2 2 @@
+import { themeButton } from "./theme.js?v=202612302233";
+import { el, svg } from "./ui.js?v=202612302233";
+@@ 6 6 27 @@
+// Keep private results out of the URL while projecting. Back, reload or a fresh
+// sign-in discard the in-memory presentation instead of reopening the roster.
+export const projectionRoute = "#/t/present";
+export function projectionGuard() {
+  const app = document.getElementById("app");
+  const stage = app.querySelector(".projector");
+  if (location.hash !== projectionRoute && !stage) return false;
+  // Back can be pressed more than once. Keep the neutral screen until the
+  // teacher leaves it explicitly, without adding another history entry.
+  if (location.hash !== projectionRoute) history.replaceState(null, "", projectionRoute);
+  stage?.querySelector("dialog[open]")?.close();
+  const home = el("button", { class: "btn", type: "button", onclick: () => {
+    app.replaceChildren();
+    location.replace("#/");
+  } }, "Return to home");
+  const heading = el("h1", { tabindex: -1 }, "Presentation ended");
+  app.replaceChildren(el("section", { class: "projector lesson-ended" }, el("div", { class: "lesson-pause" }, [
+    heading,
+    el("p", {}, "Stop sharing your screen before returning to your account."),
+    home,
+  ])));
+  heading.focus();
+  return true;
+}
+
+const LABS = [
+  { href: "#/experiments", icon: "flask", label: "Experiments", match: /^#\/experiments/ },
+@@ 14 0 13 @@
+const STUDENT_NAV = [
+  { href: "#/", icon: "learn", label: "Learn", match: /^(#?\/?|#\/student)$/ },
+  { href: "#/assignments", icon: "work", label: "Assignments", short: "Work", match: /^#\/(assignments|do)(\/|$)/, badge: "due" },
+  { href: "#/practise", icon: "practise", label: "Practise", match: /^#\/practi[cs]e(?!\/mistakes)/ },
+  { href: "#/practise/mistakes", icon: "review", label: "Review", match: /^#\/practi[cs]e\/mistakes/ },
+  { ...LABS[0], icon: "lab", label: "Lab", menuOnly: true },
+  { href: "#/history", icon: "results", label: "Results", match: /^#\/(history|review)/ },
+  { label: "More", icon: "dots", match: /^#\/(explain|leaderboard)/, items: [
+    { href: "#/explain", icon: "book", label: "Explain" },
+    { href: "#/leaderboard", icon: "trophy", label: "Leaderboard" },
+    LABS[1],
+  ] },
+];
+@@ 15 1 1 @@
+  { href: "#/t", icon: "layout-dashboard", label: "Classes", match: /^(#?\/?|#\/t|#\/t\/(class|import-classes|results|students?)(\/.*)?)$/ },
+@@ 19 1 1 @@
+    { href: "#/t/bank", icon: "search", label: "Question bank", short: "Bank" },
+@@ 21 1 1 @@
+    { href: "#/t/qstats", icon: "chart-bar", label: "Question stats", short: "Stats" },
+@@ 25 1 1 @@
+  ...LABS,
+@@ 28 2 17 @@
+// One set of small illustrations for both forms of the student navigation.
+const drawings = {
+  learn: [["M16 9Q10 4 2 6v20q8-2 14 2 6-4 14-2V6q-8-2-14 3Z", "var(--book,#91dcff)"], ["M16 9v19M5 10q4-1 8 1M19 11q4-2 8-1M5 14q4-1 8 1M19 15q4-2 8-1", "", "var(--pages,#fff)"]],
+  work: [["M10 6H7q-2 0-2 2v19q0 2 2 2h18q2 0 2-2V8q0-2-2-2h-3Z", "var(--glass,#e1f6ff)"], ["M11 3h10v6H11Z", "var(--pencil,#ffd85c)"], ["m10 18 4 4 8-9"]],
+  practise: [["M3 29l2-9L20 5l7 7-15 15Z", "var(--pencil,#ffd42a)"], ["M20 5l2-2q3-3 7 1t0 6l-2 2Z", "var(--eraser,#ff9294)"], ["M3 29l2-9 7 7Z", "var(--wood,#ffe4bd)"]],
+  review: [["M3 14a13 13 0 0 1 23-6l2 3M28 4v7h-7M29 18A13 13 0 0 1 6 24l-2-3M4 28v-7h7"]],
+  lab: [["M11 3h10m-8 0v10L4 26q-1 3 2 3h20q3 0 2-3l-9-13V3", "var(--glass,#fff)"], ["M8 26l5-8h6l5 8Z", "var(--liquid,#00d3b0)", "var(--liquid,#00d3b0)"], ["M14 23h.6m3-2h.5", "", "var(--bubbles,#fff)"]],
+  results: [["M3 28V18h6v10ZM13 28V11h6v17ZM23 28V4h6v24Z", "var(--bars,#37baff)"]],
+};
+function icon(name) {
+  if (!drawings[name]) return el("i", { class: "ti ti-" + name, "aria-hidden": "true" });
+  const drawing = svg("svg", { class: "nav-art", width: 28, height: 28, viewBox: "0 0 32 32",
+    "aria-hidden": "true", "stroke-width": name === "review" ? 3.2 : 2.2, "stroke-linejoin": "round", "stroke-linecap": "round" });
+  for (const [d, fill, stroke] of drawings[name]) drawing.append(svg("path", { d, fill: fill || "none", stroke: stroke || "currentColor" }));
+  return drawing;
+}
+const state = { user: null, mode: null, onSignOut: null, badges: { due: 0, feedback: 0 }, chip: {} };
+@@ 39 2 13 @@
+// A single disclosure can be open. Both phone and desktop use ordinary
+// links, so Tab and Shift+Tab work in their normal document order.
+let expanded;
+function closeMenus() {
+  if (!expanded) return;
+  const { button, panel } = expanded;
+  expanded.resize?.disconnect();
+  button.setAttribute("aria-expanded", "false");
+  if (panel === $("nav")) {
+    document.body.classList.remove("menu-open");
+    button.replaceChildren(icon("menu-2"));
+  } else button.parentElement.classList.remove("open");
+  expanded = null;
+@@ 42 3 37 @@
+
+function disclosure(button, panel, id) {
+  panel.id = id;
+  button.setAttribute("aria-controls", id);
+  button.setAttribute("aria-expanded", "false");
+  button.addEventListener("click", event => {
+    const closing = expanded?.button === button;
+    closeMenus();
+    if (closing) return;
+    expanded = { button, panel };
+    button.setAttribute("aria-expanded", "true");
+    if (panel === $("nav")) {
+      document.body.classList.add("menu-open");
+      button.replaceChildren(icon("x"));
+    } else {
+      const group = button.parentElement;
+      group.classList.add("open");
+      // Loading the class and points can shorten an already open rail.
+      const nav = $("nav");
+      if (nav.contains(group) && typeof ResizeObserver !== "undefined") {
+        expanded.resize = new ResizeObserver(() => {
+          if (!window.matchMedia("(min-width: 1070px)").matches) return;
+          const box = group.getBoundingClientRect(), rail = nav.getBoundingClientRect();
+          nav.scrollTop += Math.min(box.top - rail.top, Math.max(0, box.bottom - rail.bottom));
+        });
+        expanded.resize.observe(nav);
+      }
+    }
+    if (event.detail === 0) panel.querySelector("a, .dd-item")?.focus();
+  });
+}
+
+function outside(event) {
+  return expanded && !event.composedPath().includes(expanded.button) && !expanded.panel.contains(event.target);
+}
+document.addEventListener("click", e => {
+  if (outside(e) || e.target.closest?.(".topbar a, .dd-item, #tabbar a")) closeMenus();
+@@ 46 0 18 @@
+document.addEventListener("focusin", e => { if (outside(e)) closeMenus(); });
+document.addEventListener("keydown", e => {
+  if (!expanded) return;
+  const { button, panel } = expanded;
+  if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+    if (e.altKey || e.metaKey || e.ctrlKey || e.shiftKey || outside(e)) return;
+    const items = [button, ...panel.querySelectorAll("a, .dd-item")];
+    const index = items.indexOf(document.activeElement);
+    const step = e.key === "ArrowDown" ? 1 : -1;
+    e.preventDefault();
+    items[(index + step + items.length) % items.length].focus();
+    return;
+  }
+  if (e.key !== "Escape") return;
+  closeMenus();
+  button.focus();
+});
+if (typeof matchMedia === "function") matchMedia("(max-width: 760px)").addEventListener("change", closeMenus);
+@@ 49 1 1 @@
+    const btn = el("button", { type: "button", class: "navlink dd-toggle" },
+@@ 51 1 1 @@
+    const menu = el("div", { class: "dd-menu" }, item.items.map((s) => s.external ? navItem(s) : el("a", { href: s.href, "data-match": "^" + s.href + "(/|$)" }, [icon(s.icon), s.label])));
+@@ 53 1 1 @@
+    disclosure(btn, menu, item.label === "More" ? "moreLinks" : "questionLinks");
+@@ 66 1 1 @@
+  return nav.filter((n) => !n.external && !n.menuOnly).flatMap((n) => n.items ? n.items.map((s) => ({ ...s, match: new RegExp(`^${s.href.replace(/[/#]/g, "\\$&")}`) })) : [n]).slice(0, 5)
+@@ 78 0 1 @@
+  document.body.dataset.view = state.mode;
+@@ 84 1 1 @@
+  if (!teacher) right.push(el("span", { class: "chip-pts", hidden: !chipText(), title: "Your class and all-time leaderboard points" }, chipText()));
+@@ 87 2 2 @@
+      el("a", { href: "#/t", class: teacher ? "on" : "", "aria-current": teacher ? "true" : undefined }, "Teacher"),
+      el("a", { href: "#/student", class: teacher ? "" : "on", "aria-current": teacher ? undefined : "true" }, "Student"),
+@@ 99 1 1 @@
+  disclosure(av, menu, "accountLinks");
+@@ 110 1 3 @@
+    b.textContent = n ? String(n) : "";
+    if (b.dataset.key === "due") b.parentElement.setAttribute("aria-label",
+      n ? "Assignments, " + n + " outstanding" : "Assignments");
+@@ 115 1 10 @@
+  const uid = state.user.uid;
+  const list = history.state?.continueFrom || history.state?.retryReturn || history.state;
+  const fromReview = (location.hash.startsWith("#/review/") && history.state?.fromFlags === uid) ||
+    (/^#\/(practice|review)\//.test(location.hash) && list?.redoPicker?.uid === uid);
+  const fromResults = location.hash.startsWith("#/practice/") && list?.resultsQueue?.uid === uid;
+  const path = history.state?.learningPath;
+  const learning = path?.uid === uid && (location.hash === "#/practice/" + path.sessionId ||
+    location.hash === "#/review/practice_" + path.sessionId);
+  const inWork = history.state?.workList && history.state.fromAssignments === uid && location.hash.startsWith("#/review/");
+  const h = inWork ? "#/assignments" : fromReview ? "#/practise/mistakes" : fromResults ? "#/history" : learning ? "#/" : location.hash || "#/";
+@@ 125 13 0 @@
+@@ 141 0 1 @@
+  closeMenus();
+@@ 144 1 1 @@
+    disclosure(mb, $("nav"), "nav");
+@@ 151 0 1 @@
+  closeMenus();
+@@ 157 1 3 @@
+  closeMenus();
+  state.user = null; state.mode = null; state.chip = {}; state.badges = { due: 0, feedback: 0 };
+  delete document.body.dataset.view;
+@@ 163 3 8 @@
+/** Number of assignments waiting (shown on Assignments). */
+export function setStudentWork(user, count, cls) {
+  if (state.user !== user || user.isTeacher) return;
+  setBadge("due", count);
+  state.chip.cls = cls;
+  updateChip();
+}
+/** Number shown on a nav item ("due" on Assignments, "feedback" on the teacher's Feedback). */
+@@ 168 1 5 @@
+export function setPoints(user, points) {
+  if (state.user !== user || user.isTeacher) return;
+  state.chip.points = points;
+  updateChip();
+}
+@@ 170 0 12 @@
+function chipText() {
+  return [state.chip.cls, state.chip.points].filter(Boolean).join(" · ");
+}
+
+function updateChip() {
+  const chip = document.querySelector("#user .chip-pts");
+  if (chip) {
+    chip.textContent = chipText();
+    chip.hidden = !chip.textContent;
+  }
+}

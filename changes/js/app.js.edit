@@ -1,0 +1,185 @@
+@@ 5 7 3 @@
+import { drawChrome, updateChrome, clearChrome, isTeacherMode, projectionGuard, projectionRoute } from "./chrome.js?v=202612302233";
+import { clearTemporaryDrafts } from "./drafts.js?v=202612302233";
+import { clearPreparations } from "./preparation.js?v=202612302233";
+@@ 23 1 3 @@
+  const btn = el("button", { class: "btn big google-entry", type: "button" }, "Continue with Google");
+  const label = btn.textContent;
+  const status = el("p", { class: "error", role: "alert", hidden: !message }, message || "");
+@@ 25 1 14 @@
+    btn.disabled = true;
+    status.hidden = true;
+    btn.textContent = "Signing in…";
+    try { await signIn(); }
+    catch (e) {
+      if (e.code === "auth/popup-closed-by-user") return;
+      status.textContent = e.code === "auth/popup-blocked" ? "Allow pop-ups for this site, then try again."
+        : e.code === "auth/network-request-failed" ? "Check your connection and try again."
+        : "Could not sign in with Google. Please try again.";
+      status.hidden = false;
+    } finally {
+      btn.disabled = false;
+      btn.textContent = label;
+    }
+@@ 28 3 4 @@
+    el("span", { class: "physics-guide", "aria-hidden": "true" }),
+    el("h1", {}, "Sign in"),
+    el("p", {}, "Use your school Google account."),
+    status,
+@@ 32 0 4 @@
+    el("details", {}, [
+      el("summary", {}, "Trouble signing in?"),
+      el("p", {}, "Select your Sing Yin school account in the Google window. If the window doesn’t open, allow pop-ups for this site. Ask your Physics teacher if your account isn’t on the class list."),
+    ]),
+@@ 37 8 3 @@
+async function leave() {
+  try { await signOut(auth); }
+  catch { toast("Could not sign out. Try again.", "error"); }
+@@ 47 0 24 @@
+function accessPage(u, onListUnknown) {
+  const retry = el("button", { class: "btn primary", type: "button", onclick: () => checkAccess(u) },
+    onListUnknown ? "Try again" : "Check again");
+  mount(el("section", { class: "signin access-check" }, [
+    el("h1", {}, onListUnknown ? "Could not check access" : "Account not on the list"),
+    el("p", { role: "status" }, onListUnknown
+      ? "Check your connection and try again. You’re still signed in."
+      : "Ask your physics teacher to add your school email to the class list, then check again."),
+    el("div", {}, [retry, el("button", { class: "linkbtn", type: "button", onclick: leave }, "Sign out")]),
+  ]));
+  retry.focus();
+}
+
+// Keep sign-in independent of classroom tools. Only load the module
+// for a matching route after its role check.
+const student = () => import("./student.js?v=202612302233");
+const teacher = () => import("./teacher.js?v=202612302233");
+const classlists = () => import("./classlists.js?v=202612302233");
+const usage = () => import("./usage.js?v=202612302233");
+const studentrecord = () => import("./studentrecord.js?v=202612302233");
+const feedback = () => import("./feedback.js?v=202612302233");
+const explain = () => import("./explain.js?v=202612302233");
+const inquiry = () => import("./inquiry.js?v=202612302233");
+
+@@ 48 24 29 @@
+  [/^#?\/?$/, student, view => view.studentHome(user)],
+  [/^#\/student$/, student, view => view.studentHome(user)],
+  [/^#\/assignments(?:\/(missing|done))?$/, student, (view, m) => view.assignmentsView(user, m[1])],
+  [/^#\/history$/, student, view => view.historyView(user)],
+  [/^#\/experiments(?:\/([\w-]+))?$/, inquiry, (view, m) => view.experimentsView(user, m[1], isTeacherMode(user))],
+  [/^#\/practi[cs]e(?:\/(topics|mistakes(?:\/topics)?))?$/, student, (view, m) => view.practisePage(user, m[1])],
+  [/^#\/leaderboard$/, student, view => view.leaderboardPage(user)],
+  [/^#\/practice\/([\w-]+)$/, student, (view, m) => view.practiceView(user, m[1])],
+  [/^#\/do\/([\w-]+)\/([\w-]+)$/, student, (view, m) => view.doAssignment(user, m[1], m[2])],
+  [/^#\/review\/([\w-]+)$/, student, (view, m) => view.reviewView(user, m[1])],
+  [/^#\/explain$/, explain, view => view.explainLibrary(user)],
+  [/^#\/explain\/([\w-]+)$/, explain, (view, m) => view.explainCard(user, m[1])],
+  [/^#\/t\/explain$/, explain, view => view.explainProgressView(user), true],
+  [/^#\/t$/, teacher, view => view.teacherHome(user), true],
+  [/^#\/t\/import-classes$/, classlists, view => view.importClasses(user), true],
+  [/^#\/t\/class\/([\w-]+)$/, classlists, (view, m) => view.classEditor(user, m[1]), true],
+  [/^#\/t\/assign(?:\/([\w-]+))?$/, teacher, (view, m) => view.assignmentBuilder(user, m[1]), true],
+  [/^#\/t\/results\/([\w-]+)\/([\w-]+)$/, teacher, (view, m) => view.resultsView(user, m[1], m[2]), true],
+  [/^#\/t\/bank$/, teacher, view => view.bankView(user), true],
+  [/^#\/t\/qstats$/, teacher, view => view.questionStatsView(user), true],
+  [/^#\/t\/feedback$/, feedback, view => view.feedbackView(user), true],
+  [/^#\/t\/feedback\/([\w-]+)\/([\w-]+)\/(\d+)$/, feedback,
+    (view, m) => view.feedbackView(user, { classId: m[1], assignmentId: m[2], number: Number(m[3]) }), true],
+  [/^#\/t\/students(?:\/([\w-]+))?$/, studentrecord, (view, m) => view.studentsView(user, m[1]), true],
+  [/^#\/t\/student\/([\w-]+)\/([^/]+)$/, studentrecord, (view, m) => view.studentRecordView(user, m[1], m[2]), true],
+  [/^#\/t\/leaderboard$/, teacher, view => view.leaderboardView(user), true],
+  [/^#\/t\/paper(?:\/([\w-]+)\/([\w-]+))?$/, teacher, (view, m) => view.paperBuilder(user, m[1], m[2]), true],
+  [/^#\/t\/admin$/, teacher, view => view.adminView(user), true],
+  [/^#\/t\/usage$/, usage, view => view.usageView(user), true],
+@@ 74 0 1 @@
+let routeVersion = 0;
+@@ 76 0 3 @@
+  if (projectionGuard()) { ++routeVersion; return; }
+  // Legacy question anchors have no assignment or class to reopen.
+  if (location.hash.startsWith("#q-")) history.replaceState(null, "", "#/");
+@@ 77 1 1 @@
+  const version = ++routeVersion, account = user;
+@@ 82 2 5 @@
+  const target = /^#?\/?$/.test(h) && isTeacherMode(user) ? "#/t" : h;
+  const current = () => version === routeVersion && user === account &&
+    auth.currentUser?.uid === account.uid && (location.hash || "#/") === h;
+  for (const [re, load, show, teacherOnly] of routes) {
+    const m = target.match(re);
+@@ 86 1 23 @@
+    // Remove the previous screen before an uncached import, especially
+    // when a teacher has switched to the student view.
+    mount(el("p", { role: "status", class: "muted" }, "Opening…"));
+    const retry = () => mount(el("section", {}, [
+      el("p", { role: "alert" }, "Could not open this page. Check your connection and reload."),
+      el("button", { type: "button", class: "btn primary", onclick: () => location.reload() }, "Reload page"),
+    ]));
+    // Leave navigation and standalone experiments available during a failed download.
+    const needsContent = load === student ? /^#\/(practice|do|review)\//.test(target)
+      : load !== inquiry && load !== classlists && target !== "#/t";
+    if (needsContent && !window.DOMPurify?.isSupported) return retry();
+    let view;
+    try { view = await load(); }
+    catch {
+      if (current()) retry();
+      return;
+    }
+    if (!current()) return;
+    try { await show(view, m); } catch (e) {
+      if (!current()) return;
+      console.error(e);
+      mount(el("p", { class: "error" }, errMsg(e)));
+    }
+@@ 95 1 21 @@
+  if (user && user.uid !== u?.uid) {
+    clearTemporaryDrafts();
+    if (user.isTeacher) clearPreparations(user.uid);
+    if (/^#\/(practice|review)\//.test(location.hash)) history.replaceState(null, "", "#/");
+  }
+  user = null;
+  if (!u) return signInPage();
+  clearChrome();
+  checkAccess(u);
+});
+
+async function onList(list, email) {
+  const snap = await getDoc(doc(db, list, email));
+  if (snap.metadata?.fromCache || snap.metadata?.hasPendingWrites) throw new Error("Access unconfirmed");
+  return snap.exists();
+}
+
+async function checkAccess(u) {
+  const interruptedProjection = location.hash === projectionRoute;
+  const checking = el("p", { class: "muted", role: "status" }, "Checking access…");
+  mount(checking);
+@@ 98 2 4 @@
+    await leave();
+    if (!auth.currentUser) signInPage("This is not a school account. Use your school Google account.");
+    else if (checking.isConnected) accessPage(u, true);
+    return;
+@@ 101 2 2 @@
+  const account = { uid: u.uid, email, name: u.displayName || email.split("@")[0], isTeacher: false };
+  const current = () => checking.isConnected && auth.currentUser?.uid === u.uid;
+@@ 104 9 22 @@
+    account.isTeacher = await onList("teachers", email);
+    if (!current()) return;
+    if (!account.isTeacher && !await onList("members", email)) {
+      if (current()) accessPage(u, false);
+      return;
+    }
+  } catch {
+    if (current()) accessPage(u, true);
+    return;
+  }
+  if (!current()) return;
+  setDoc(doc(db, "users", u.uid), { email, name: account.name, lastLogin: serverTimestamp() })
+    .catch(() => console.warn("Login time could not be recorded."));
+  user = account;
+  if (interruptedProjection) history.replaceState(null, "", projectionRoute);
+  else if (!user.isTeacher && (location.hash || "").startsWith("#/t")) history.replaceState(null, "", "#/");
+  drawChrome(user, leave);
+  const badges = account.isTeacher ? feedback() : student();
+  badges.then(view => {
+    if (user !== account || auth.currentUser?.uid !== account.uid) return;
+    return account.isTeacher ? view.refreshFeedbackBadge() : view.refreshStudentStatus(account);
+  }).catch(() => console.warn("Navigation counts unavailable."));
+@@ 114 1 1 @@
+}

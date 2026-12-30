@@ -1,0 +1,1633 @@
+@@ 1 0 3 @@
+import { assignmentList, rememberAssignment } from "./assignments.js?v=202612302233";
+import { boardControls, teacherBoardPicker, pointsPanel, refreshPoints } from "./leaderboard.js?v=202612302233";
+import { tourButton } from "./tour.js?v=202612302233";
+@@ 4 2 6 @@
+import { el, mount, loading, toast, errMsg, fmtDate, toDate, schoolDate, dueLabel, hkDay, deadlineOrder, rankCell, beginView } from "./ui.js?v=202612302233";
+import { getQuestions, questionSource, sourceLabel, chapterShort, chapterName, searchMatcher, getBooks, syllabusFilters, skillFilter } from "./questions.js?v=202612302233";
+import { chapterPath, featuredAssignment, quickPractice } from "./learn.js?v=202612302233";
+import { subjectIcon } from "./subject-icon.js?v=202612302233";
+import { configurePracticePicker, inScope, topicPicker } from "./topics.js?v=202612302233";
+import { quizDraft, practiceDrafts, saveQuizDraft, reconcileDraft, reviewFlags } from "./drafts.js?v=202612302233";
+@@ 7 4 4 @@
+import { explainPanel, cardsFor, readStats, readingLink } from "./explain.js?v=202612302233";
+import { setStudentWork, updateChrome } from "./chrome.js?v=202612302233";
+import { latestTeacherUpdate, myReportsPanel } from "./feedback.js?v=202612302233";
+import { chapterLimit, limitBooks, limitText, studentClasses } from "./forms.js?v=202612302233";
+@@ 12 3 7 @@
+async function myAttempts(user, n) {
+  const snap = await getDocs(query(collection(db, "attempts"), where("uid", "==", user.uid), orderBy("submittedAt", "desc"), limit(n)));
+  return snap.docs.map(d => {
+    const receipt = d.data();
+    reconcileDraft(user.uid, d.id, receipt);
+    return { id: d.id, ...receipt };
+  });
+@@ 17 3 198 @@
+// Assignment status must survive any number of later practice attempts. Keep the
+// two equality filters so we can use Firestore's built-in indexes and the owner rule.
+async function loadAssignments(user) {
+  const [classes, attempts] = await Promise.all([
+    studentClasses(user),
+    getDocs(query(collection(db, "attempts"), where("uid", "==", user.uid), where("mode", "==", "assignment"))),
+  ]);
+  const done = new Map(attempts.docs.map((d) => {
+    const a = d.data();
+    return [a.assignmentId, { id: d.id, score: a.score, total: a.total, submittedAt: a.submittedAt, late: a.late }];
+  }));
+  const groups = await Promise.all(classes.map(async (cls) => {
+    const snap = await getDocs(collection(db, "classes", cls.id, "assignments"));
+    return snap.docs.map((d) => ({ ...d.data(), cls, id: d.id, result: done.get(d.id) }));
+  }));
+  const rows = groups.flat();
+  const sent = a => toDate(a.result.submittedAt)?.getTime() ?? 0;
+  const pending = rows.filter((a) => !a.result).sort(deadlineOrder());
+  const submitted = rows.filter((a) => a.result).sort((a, b) => sent(b) - sent(a));
+  return { classes, pending, submitted };
+}
+
+// Share the home and badge read, but never reuse a pre-submission snapshot.
+const loadingAssignments = new WeakMap();
+function assignmentsFor(user, fresh = false) {
+  if (!fresh && loadingAssignments.has(user)) return loadingAssignments.get(user);
+  const list = loadAssignments(user).then(data => {
+    if (loadingAssignments.get(user) === list) {
+      const { classes, pending } = data;
+      const cls = (classes.map(c => c.name?.trim()).find(n => /^(?:F\.?\s*)?[1-6]/i.test(n)) || classes[0]?.name || "").split(/\s+/)[0];
+      setStudentWork(user, pending.length, cls);
+    }
+    return data;
+  }).finally(() => {
+    if (loadingAssignments.get(user) === list) loadingAssignments.delete(user);
+  });
+  loadingAssignments.set(user, list);
+  return list;
+}
+
+// The list is a timing hint. Opening a result always asks getReview for
+// the current release decision, including after a change by the teacher.
+function answerTiming(after) {
+  if (after === undefined) return "Answers available";
+  return after ? `Answers after ${fmtDate(after)}` : "Awaiting teacher release";
+}
+
+function assignmentTiming(a) {
+  if (!a.released && a.reveal === "manual") return answerTiming(null);
+  if (!a.released && a.reveal === "after_due" && toDate(a.dueAt) > new Date())
+    return answerTiming(a.dueAt);
+  return answerTiming();
+}
+
+function assignmentProgress(uid, item) {
+  const draft = quizDraft(uid, "resp-asg-" + item.id);
+  const count = item.questionIds.filter(id => draft.responses[id]).length;
+  const resume = count > 0 || item.questionIds.some(id => id === draft.resumeId || draft.flagged.includes(id));
+  return { count, resume, temporary: draft.temporary };
+}
+
+export function assignmentsView(user, filter) {
+  return assignmentList(user, filter, () => assignmentsFor(user), assignmentProgress, assignmentTiming);
+}
+
+function assignmentTable(user, rows, submitted) {
+  const now = new Date();
+  const table = el("table", { class: "grid assignments", "aria-label": submitted ? "Submitted assignments" : "Assignments to do" });
+  const headers = ["Assignment", submitted ? "Answers" : "Due", submitted ? "Result" : "Action"];
+  table.append(el("thead", {}, el("tr", {}, headers.map((h) => el("th", { scope: "col" }, h)))));
+  const list = el("tbody");
+  rows.forEach((a, i) => {
+    const late = !submitted && a.dueAt && toDate(a.dueAt) < now;
+    let detail = a.cls.name, action, warning;
+    if (submitted) {
+      const r = a.result;
+      const date = toDate(r.submittedAt);
+      if (date) detail += " · Submitted " + schoolDate(date, { day: "numeric", month: "short",
+        year: hkDay(date).slice(0, 4) === hkDay(now).slice(0, 4) ? undefined : "numeric" });
+      action = el("a", { class: "assignment-score", href: `#/review/${r.id}`, "aria-label": `Review ${a.title}, ${r.score} out of ${r.total}` }, `${r.score}/${r.total}`);
+    } else {
+      const { count: n, resume, temporary } = assignmentProgress(user.uid, a);
+      detail += resume ? ` · ${n}/${a.questionIds.length} answered` : ` · ${a.questionIds.length} question${a.questionIds.length === 1 ? "" : "s"}`;
+      if (temporary) warning = el("small", { class: "unsaved-set" }, "Not saved");
+      const label = resume ? "Resume" : "Start";
+      action = el("a", { class: i === 0 ? "btn primary" : "btn", href: `#/do/${a.cls.id}/${a.id}`, "aria-label": `${label} ${a.title}` }, label);
+    }
+    action.dataset.assignment = a.id;
+    list.append(el("tr", {}, [
+      el("th", { scope: "row" }, [a.title, el("small", {}, detail), warning]),
+      el("td", { class: late ? "late" : "" }, submitted ? assignmentTiming(a) : [late ? el("strong", {}, "Overdue") : null, dueLabel(a.dueAt, now)]),
+      el("td", {}, action),
+    ]));
+  });
+  table.append(list);
+  return table;
+}
+
+function renderAssignments(box, user, { classes, pending, submitted }, priority) {
+  const first = pending[0], date = toDate(first?.dueAt);
+  const urgent = date && hkDay(date) <= hkDay();
+  const left = urgent ? pending.slice(1) : pending;
+  if (urgent) {
+    const progress = assignmentProgress(user.uid, first);
+    const when = date < new Date() ? "Overdue · " + fmtDate(date) : "Due today at " + schoolDate(date, { timeStyle: "short" });
+    priority.prepend(featuredAssignment(first, when, progress));
+  }
+  box.replaceChildren(el("h2", {}, el("a", { href: "#/assignments", class: "open-work" }, [
+    urgent ? "Other assignments" : "Assignments", el("i", { class: "ti ti-chevron-right", "aria-hidden": "true" }),
+  ])));
+  if (left.length) box.append(assignmentTable(user, left.slice(0, 1), false));
+  if (left.length > 1) box.append(el("details", {}, [
+    el("summary", {}, "More to do (" + (left.length - 1) + ")"), assignmentTable(user, left.slice(1), false),
+  ]));
+  if (!pending.length) box.append(el("p", { class: "muted" }, submitted.length ? "All assignments submitted."
+    : classes.length ? "No assignments yet." : "You haven’t joined a class yet."));
+  if (submitted.length) box.append(el("details", {}, [
+    el("summary", {}, "Submitted assignments"), assignmentTable(user, submitted, true),
+  ]));
+  box.hidden = urgent && !left.length && !submitted.length;
+}
+
+function resultDetails(attempts) {
+  const counts = new Map();
+  const key = a => (a.title || "Practice") + "/" + Math.floor(+toDate(a.submittedAt) / 60000);
+  for (const a of attempts) counts.set(key(a), (counts.get(key(a)) || 0) + 1);
+  const year = hkDay(new Date()).slice(0, 4);
+  return (a, flagged, source, grouped = false) => {
+    const date = toDate(a.submittedAt);
+    const when = date && schoolDate(date, {
+      ...(!grouped && { day: "numeric", month: "short", year: hkDay(date).startsWith(year) ? undefined : "numeric" }),
+      hour: "numeric", minute: "2-digit", second: counts.get(key(a)) > 1 ? "2-digit" : undefined,
+    });
+    if (!source && a.mode === "practice" && a.questionIds?.length === 1) source = questionSource(a.questionIds[0]);
+    return el("small", { title: fmtDate(a.submittedAt), class: "result-detail" }, [
+      source ? el("span", {}, sourceLabel(source)) : null,
+      el("span", {}, when || ""), flagged ? el("span", {}, flagged + " flagged") : null,
+    ]);
+  };
+}
+
+function recentResults(user, attempts, labels, onOpen) {
+  if (!attempts.length) return el("p", { class: "muted" }, "Your first result will appear here after you submit.");
+  const detail = resultDetails(attempts);
+  return el("ul", { class: "study-results" }, attempts.map((a) => {
+    const count = reviewFlags(user.uid, a.id, a).length;
+    const timing = a.mode === "assignment" ? el("small", { class: "result-release" }) : null;
+    if (timing) labels.set(a.id, timing);
+    return el("li", {}, el("a", { href: `#/review/${a.id}`, onclick: onOpen && (e => onOpen(e, a.id)) }, [
+      el("span", {}, [el("span", { class: "result-title" }, a.title || "Practice"), detail(a, count)]),
+      timing,
+      el("strong", {}, `${a.score}/${a.total}`),
+    ]));
+  }));
+}
+
+function draftProgress(d) {
+  return [d.followUpSource?.number ? `From question ${d.followUpSource.number}` : "",
+    d.count === d.total ? `${d.count} of ${d.total} · Not submitted` : `${d.count} of ${d.total} answered`,
+    d.flagged ? d.flagged + " unsure" : ""].filter(Boolean).join(" · ");
+}
+
+function resumePractice(drafts) {
+  if (!drafts.length) return null;
+  const counts = new Map();
+  for (const d of drafts) counts.set(d.title, (counts.get(d.title) || 0) + 1);
+  function row(d) {
+    const title = d.title.replace(/^Practice: /, "");
+    const when = counts.get(d.title) > 1 && d.saved ? schoolDate(new Date(d.saved), {
+      ...(hkDay(d.saved) !== hkDay() && { day: "numeric", month: "short" }),
+      hour: "numeric", minute: "2-digit", second: "2-digit",
+    }) : "";
+    const detail = draftProgress(d);
+    const action = d.position && d.total > 1 ? "Resume Q" + d.position : "Resume";
+    return el("div", { class: "resume-set" }, [
+      el("div", {}, [el("strong", {}, title), el("small", {}, detail),
+        d.temporary ? el("small", { class: "unsaved-set" }, "Not saved") : null, when ? el("small", {}, when) : null]),
+      el("a", { class: "btn", href: `#/practice/${d.id}`, "aria-label": [action, title, detail, when].filter(Boolean).join(", ") }, action),
+    ]);
+  }
+  return el("section", { class: "unfinished", "aria-label": "Unfinished practice in this tab" }, [
+    row(drafts[0]),
+    drafts.length > 1 ? el("details", {}, [el("summary", {}, `Other unfinished sets (${drafts.length - 1})`), ...drafts.slice(1).map(row)]) : null,
+  ]);
+}
+
+// Reopening Learn after a short detour should not reload the student's entire
+// answer history. New receipts always invalidate the summary immediately.
+const homeProgress = new WeakMap();
+async function pathSummary(user, recent) {
+  if (!recent) return api.myProgress({ path: true });
+  const latest = recent[0];
+  const last = latest ? latest.id + ":" + latest.submittedAt?.toMillis() : "";
+  const cached = homeProgress.get(user);
+  if (cached?.last === last && Date.now() < cached.expires) return cached.data;
+  const data = await api.myProgress({ path: true });
+  homeProgress.set(user, { last, expires: Math.min(Date.now() + 60000, data.nextReviewAt ?? Infinity), data });
+  return data;
+@@ 23 0 406 @@
+  const assignments = el("section", { class: "panel study-work" }, loading("Checking assignments…"));
+  const recent = el("div", {}, loading());
+  let drafts = practiceDrafts(user.uid);
+  const priority = el("div", { class: "learn-priority" }, resumePractice(drafts));
+  const path = el("div", { class: "path-space" }, loading("Loading chapters…"));
+  const quick = quickPractice();
+  const daily = el("div", { class: "study-daily" }, loading());
+  const history = el("details", { class: "panel study-history" }, [
+    el("summary", {}, "Recent results"), recent, el("a", { href: "#/history" }, "All results"),
+  ]);
+  const jump = el("a", { class: "assignment-jump", hidden: true, href: "#/assignments" });
+  const tour = tourButton([
+    { target: () => priority.querySelector(".priority-work") || assignments.querySelector("tbody tr"),
+      title: "Your next assignment", text: "Open your homework here. Check the deadline before you start." },
+    { target: () => path.querySelector(".is-latest .path-step") || priority.querySelector(".resume-set"), title: "Pick up where you left off", text: "Resume this practice set in the same tab." },
+    { target: () => path.querySelector(".unit-heading"), title: "Choose a unit", text: "Switch units here. A tick means you answered every question in a practice set for that chapter." },
+    { target: () => path.querySelector(".is-next:not(.is-resuming) .path-step, .path-continue") || path.querySelector(".path-row:not(.is-resuming) .path-step:enabled"), title: "Start a short practice", text: "Try the suggested chapter or choose any other one on the path." },
+    { target: () => {
+      const link = path.querySelector(".path-mix");
+      return link?.getClientRects().length ? link : quick.querySelector(".mix-shortcut");
+    }, title: "Mix topics", text: "Choose chapters from different units and practise them together." },
+  ]);
+  const page = el("section", { class: "student-home" }, [
+    el("div", { class: "study-layout" }, [
+      el("div", { class: "path-welcome" }, [el("h1", {}, "Hello, " + (user.name.split(" ")[0] || "there")), jump, tour]),
+      el("div", { class: "learn-main" }, [priority, path]),
+      el("aside", { class: "learn-side" }, [
+        assignments, quick, history,
+        el("details", { class: "daily-read" }, [el("summary", {}, "Explain card of the day"), daily]),
+        pointsPanel(),
+      ]),
+    ]),
+  ]);
+  // Remember the assignment, not its row. Deadlines, submissions and resets
+  // can move the same task between sections while it is open.
+  const nav = window.history;
+  const returnTo = nav.state?.assignmentReturn;
+  rememberAssignment(page, user);
+  mount(page);
+  const active = () => page.isConnected && auth.currentUser?.uid === user.uid;
+  function retry(label, load) {
+    const button = el("button", { type: "button", class: "linkbtn", "aria-label": "Try again to load " + label, onclick: async () => {
+      if (button.disabled || !active()) return;
+      button.disabled = true;
+      button.textContent = "Retrying…";
+      const target = await load();
+      if (button.isConnected) {
+        button.disabled = false;
+        button.textContent = "Try again";
+      }
+      if (active() && document.activeElement === document.body) target?.focus();
+    } }, "Try again");
+    return el("div", { class: "learn-retry" }, [el("span", { role: "alert" }, "Couldn’t load " + label + "."), button]);
+  }
+
+  let submitted, recentData;
+  const labels = new Map();
+  function updateTimes() {
+    for (const a of submitted || []) {
+      const timing = labels.get(a.result.id);
+      if (timing) timing.textContent = assignmentTiming(a);
+    }
+  }
+  function loadWork() {
+    const list = assignmentsFor(user);
+    if (!user.isTeacher) latestTeacherUpdate(user, list).then(link => {
+      if (active() && link && !page.querySelector(".teacher-update")) page.querySelector(".path-welcome").append(link);
+    }).catch(() => {
+      // Keep the full list reachable even while the recent-update index is unavailable.
+      if (active()) history.lastElementChild.textContent = "All results, reports & replies";
+    });
+    return list.then(data => {
+      if (!active()) return;
+      submitted = data.submitted;
+      updateTimes();
+      renderAssignments(assignments, user, data, priority);
+      const count = data.pending.length;
+      if (count && !priority.querySelector(".priority-work")) {
+        jump.textContent = count + (count === 1 ? " assignment" : " assignments") + " ›";
+        jump.href = data.pending.every(a => a.dueAt && toDate(a.dueAt) < new Date()) ? "#/assignments/missing" : "#/assignments";
+        jump.hidden = false;
+      }
+      return priority.querySelector(".priority-work a") || assignments.querySelector("a,summary") || tour;
+    }, () => {
+      assignments.replaceChildren(el("h2", {}, "Assignments"), retry("assignments", loadWork));
+      return assignments.querySelector("button");
+    });
+  }
+
+  function loadRecent() {
+    return myAttempts(user, 3).then(data => {
+      if (!active()) return;
+      recentData = data;
+      recent.replaceChildren(recentResults(user, data, labels));
+      updateTimes();
+      const unfinished = priority.querySelector(".unfinished");
+      if (unfinished && data.some(a => drafts.some(d => d.id === a.sessionId))) {
+        drafts = practiceDrafts(user.uid);
+        const remaining = resumePractice(drafts);
+        if (unfinished.querySelector("details[open]")) remaining?.querySelector("details")?.setAttribute("open", "");
+        if (!remaining) unfinished.remove();
+        else unfinished.replaceWith(remaining);
+      }
+      return recent.querySelector("a") || history.lastElementChild;
+    }, () => {
+      recent.replaceChildren(retry("recent results", loadRecent));
+      return recent.querySelector("button");
+    });
+  }
+
+  async function loadPath(summary = pathSummary(user, recentData).catch(() => null)) {
+    try {
+      const [books, limit, status] = await Promise.all([getBooks(), chapterLimit(user), summary]);
+      if (!active()) return;
+      // A pending draw belongs to the current row. Let it finish before replacing the path.
+      if (path.querySelector(".path-route[aria-busy=true]")) return;
+      const unit = path.querySelector("select")?.value;
+      const panel = chapterPath(user.uid, limitBooks(books, limit), status, startSet, unit, drafts);
+      path.replaceChildren(panel);
+      if (!status) path.prepend(retry("progress", loadPath));
+      const n = status?.wrongNow;
+      const link = quick.querySelector(".review-shortcut span");
+      if (n) link.textContent = "Review " + n + (n === 1 ? " mistake" : " mistakes");
+      if (status?.revisit) {
+        if (!n) link.textContent = "Review from memory";
+        link.append(el("small", {}, status.revisit + (n ? " to try from memory" : " ready now")));
+      }
+      return path.querySelector(".learn-retry button, select, a");
+    } catch {
+      path.replaceChildren(retry("class chapters", loadPath));
+      return path.querySelector("button");
+    }
+  }
+
+  const work = loadWork();
+  const results = loadRecent();
+  const summary = results.then(() => active() ? pathSummary(user, recentData) : null).catch(() => null);
+  const layout = Promise.all([work, loadPath(summary)]).then(() => {
+    if (returnTo?.uid !== user.uid || !active() || document.activeElement !== document.body) return;
+    const link = [...page.querySelectorAll("a[data-assignment]")].find(a => a.dataset.assignment === returnTo.id);
+    if (!link) return;
+    const section = link.closest("details");
+    if (section) section.open = true;
+    link.focus({ preventScroll: true });
+    link.scrollIntoView?.({ block: "center" });
+  });
+  await Promise.all([
+    layout,
+    explainPanel(user).then(panel => {
+      panel.querySelector(".primary")?.classList.remove("primary");
+      daily.replaceChildren(panel);
+    }),
+  ]);
+}
+
+const defaultPracticeSize = 3, maxPracticeSize = 20;
+// Use the same preferred size in both pickers and their parent forms.
+const practiceSize = (topics, preferred) => preferred ?? Math.max(defaultPracticeSize, topics);
+function practiceLengths(topics, preferred, max = maxPracticeSize) {
+  const wanted = Math.min(max, practiceSize(topics, preferred));
+  return Array.from({ length: max }, (_, i) => {
+    const n = i + 1;
+    return el("option", { value: n, selected: n === wanted }, n + (n === 1 ? " question" : " questions"));
+  });
+}
+
+function suggestSize(coverage, count, topics) {
+  const n = Number(count.value);
+  coverage.hidden = n >= topics;
+  if (coverage.hidden) return;
+  const enough = topics <= maxPracticeSize ? topics : null;
+  coverage.replaceChildren(`${n} ${n === 1 ? "question" : "questions"} for ${topics} topics. `);
+  if (enough) coverage.append(el("button", { type: "button", class: "linkbtn", onclick: () => {
+    count.value = String(enough);
+    count.dispatchEvent(new Event("change"));
+    count.focus();
+  } }, `Use ${enough} questions`));
+}
+
+// Count matching topics separately from unique questions. A shared question
+// can cover several topics. If counts haven't arrived, keep the original mix.
+function describeMix(scopes, groups) {
+  if (!groups || scopes.length < 2) return { topics: scopes.length };
+  const matched = [], missing = [];
+  for (const scope of scopes) {
+    const list = groups.some(g => inScope(g, scope)) ? matched : missing;
+    list.push(scope.chapter ? chapterShort(scope.chapter) : scope.topic || scope.subtopic);
+  }
+  const topics = matched.length;
+  if (!topics || !missing.length) return { topics };
+  const showMatches = topics < missing.length;
+  const names = showMatches ? matched : missing;
+  const label = names.join(" and ");
+  const note = names.length > 2 || label.length > 36 ? `${topics} of ${scopes.length} topics have matches`
+    : showMatches ? "Matches in " + label + " only" : "No matches for " + label;
+  return { topics, note };
+}
+
+function practiceStartError(e) {
+  return /(?:^|\/)(unavailable|deadline-exceeded)$/.test(e?.code)
+    ? "Couldn’t open the questions. Try again." : errMsg(e);
+}
+
+function practicePanel(uid, books, limit, reset) {
+  const storageKey = "physics:" + uid + ":practice-choice";
+  let saved;
+  try { saved = JSON.parse(sessionStorage.getItem(storageKey)); } catch { /* Use the defaults. */ }
+  const syl = syllabusFilters(books, update, saved || {});
+  const sk = skillFilter(update);
+  const count = el("select", { "aria-label": "Number of questions" });
+  let preferred = !saved?.autoSize && Number.isInteger(saved?.count) && saved.count >= 1 && saved.count <= 20
+    ? saved.count : null;
+  const likes = el("select", { "aria-label": "Likes", class: "likes-filter" },
+    [["", "Any likes"], ["1", "1+ likes"], ["3", "3+ likes"]].map(([v, l]) => el("option", { value: v, selected: v === saved?.likes }, l)));
+  if (saved?.skill && [...sk.sel.options].some(o => o.value === saved.skill)) sk.sel.value = saved.skill;
+  const summary = el("summary");
+  const advanced = el("details", { class: "practice-filters" }, [summary,
+    el("div", {}, [syl.bookSel, syl.chSel, syl.subSel, sk.node, likes])]);
+  const error = el("div", { role: "alert", class: "practice-issue", hidden: true });
+  const coverage = el("div", { class: "coverage", role: "status", hidden: true });
+  const go = el("button", { class: "btn primary", type: "button" }, "Start practice");
+  // Use one eligible snapshot for the dialog and the form. Never allocate
+  // a practice session while a student is still choosing topics.
+  let groups;
+  function pool(ignoreFilters = false) {
+    if (ignoreFilters) return groups;
+    return groups?.filter(g => sk.matches(g) && g.band >= Number(likes.value));
+  }
+  let ready;
+  function preview() {
+    const request = api.startMistakes({ preview: true, includePractice: true });
+    ready = request.then(result => {
+      groups = result.practiceGroups;
+      if (groups && go.isConnected && !go.disabled && error.hidden) update();
+    }, () => {}); // Counts are optional. The actual draw still checks availability.
+    return request;
+  }
+  configurePracticePicker(syl.picker, {
+    clearFilters: () => { sk.sel.value = likes.value = ""; },
+    pool, get ready() { return ready; }, describeMix, suggestSize, max: maxPracticeSize,
+    defaultSize: topics => practiceSize(topics, preferred),
+    setSize: n => { preferred = n; },
+    filters: () => sk.skill || likes.value ? summary.textContent : "",
+    start: () => go.click(),
+  });
+  reset.addEventListener("click", () => {
+    preferred = null;
+    sk.sel.value = likes.value = "";
+    advanced.open = false;
+    syl.reset();
+    syl.picker.querySelector("button").focus();
+  });
+  function update() {
+    error.hidden = true;
+    const { book, chapter, subtopic, scopes } = syl;
+    const eligible = pool();
+    const { topics, note } = describeMix(scopes, eligible);
+    const available = eligible?.reduce((sum, group) => sum + (syl.matches(group) ? group.count : 0), 0);
+    const max = maxPracticeSize;
+    count.replaceChildren(...practiceLengths(topics, preferred, Math.min(available || max, max)));
+    go.disabled = count.hidden = available === 0;
+    const n = Number(count.value);
+    const choices = [sk.skill, likes.value && likes.selectedOptions[0].textContent].filter(Boolean);
+    summary.textContent = choices.length ? "Filters · " + choices.join(" · ") : "More filters";
+    reset.hidden = !book && !chapter && !subtopic && !choices.length && !scopes.length && (preferred === null || preferred === defaultPracticeSize);
+    suggestSize(coverage, count, Math.min(available ?? Infinity, topics));
+    if (available === 0 || note) {
+      const message = el("div", {}, note ? note + ". " :
+        choices.length ? "No matches. " : "No questions available for this selection. ");
+      if (coverage.hidden) coverage.replaceChildren();
+      coverage.hidden = false;
+      coverage.prepend(message);
+      if (choices.length && (!note || describeMix(scopes, groups).topics > topics)) message.append(el("button", { type: "button", class: "linkbtn", onclick: () => {
+        sk.sel.value = likes.value = "";
+        update();
+        (go.disabled ? syl.picker.querySelector(".mix-open") : go).focus();
+      } }, "Clear filters"));
+    }
+    try {
+      if (reset.hidden) sessionStorage.removeItem(storageKey);
+      else sessionStorage.setItem(storageKey, JSON.stringify({ book, chapter, subtopic, scopes,
+        skill: sk.skill, count: preferred ?? n, autoSize: preferred === null, likes: likes.value }));
+    } catch { /* The form works without storage. */ }
+  }
+  count.addEventListener("change", () => { preferred = Number(count.value); update(); });
+  likes.addEventListener("change", update);
+  const form = el("div", { class: "practice-controls" }, [
+    syl.picker, advanced, el("div", { class: "practice-start" }, [count, go]), coverage, error,
+  ]);
+  go.addEventListener("click", async () => {
+    go.disabled = true;
+    reset.disabled = true;
+    go.textContent = "Preparing…";
+    form.inert = true;
+    error.hidden = true;
+    try {
+      await startSet("practice", { topic: syl.book || null, chapter: syl.chapter || null, subtopic: syl.subtopic || null, skill: sk.skill || null,
+        ...(syl.scopes.length ? { scopes: syl.scopes } : {}),
+        ...(likes.value ? { minLikes: Number(likes.value) } : {}), count: Number(count.value) }, () => form.isConnected);
+    } catch (e) {
+      if (!form.isConnected) return;
+      error.hidden = false;
+      error.replaceChildren(practiceStartError(e));
+      if (/not-found$/.test(e?.code) && (sk.skill || likes.value)) {
+        error.replaceChildren("No matches with these filters. ", el("button", { type: "button", class: "linkbtn", onclick: () => {
+          sk.sel.value = likes.value = "";
+          update();
+          go.focus();
+        } }, "Remove skill and likes filters"));
+      } else if (/not-found$/.test(e?.code) && !syl.picker.hidden) {
+        error.replaceChildren("No questions available for this selection. ", el("button", {
+          type: "button", class: "linkbtn", onclick: () => syl.picker.querySelector(".mix-open").click(),
+        }, "Change topics"));
+      }
+    } finally {
+      go.textContent = "Start practice";
+      go.disabled = reset.disabled = form.inert = false;
+      if (!error.hidden && panel.isConnected && !panel.hidden && document.activeElement === document.body) {
+        (error.querySelector("button") || go).focus();
+        error.scrollIntoView?.({ block: "nearest" });
+      }
+    }
+  });
+  update();
+  const panel = el("div", { class: "panel practice-set", id: "new-questions" }, [
+    limit ? el("p", { class: "notice f3-limit" }, `${limit.form} · ${limitText(limit)}`) : null, form]);
+  return { panel, preview };
+}
+
+function practiceBack(user) {
+  if (history.state?.resultsQueue?.uid === user.uid) return "#/history";
+  if (history.state?.redoPicker?.uid === user.uid) return "#/practise/mistakes";
+  if (history.state?.fromPractise === user.uid) return "#/practise";
+  const source = history.state?.experiment;
+  return source?.uid === user.uid && /^[a-z-]+$/.test(source.slug) ? "#/experiments/" + source.slug : readingLink(user);
+}
+
+// Reuse a newly issued set for its first navigation only. Reloads and shared
+// devices always check the session owner and submission state with Firestore.
+let nextPractice = null;
+
+export async function startSet(kind, args, stillOpen = () => true, { reading = history.state?.reading, experiment = history.state?.experiment, position, steps } = {}) {
+  const uid = auth.currentUser?.uid, route = location.hash;
+  // A new chapter or follow-up can start from several pages. Keep only IDs
+  // from previous practice draws in this tab. Explicit mixed-set rotation
+  // and scheduled mistake reviews have their own ordering.
+  const recentKey = "physics:" + uid + ":recent-practice";
+  let recent = [];
+  if (kind === "practice") {
+    try {
+      const saved = JSON.parse(sessionStorage.getItem(recentKey));
+      if (Array.isArray(saved)) recent = saved;
+    } catch { /* Practice still works without tab storage. */ }
+    if (recent.length && !args.scopes?.length && (position || !args.previousIds?.length))
+      args = { ...args, previousIds: recentFirst(recent, args.previousIds) };
+  }
+  const r = kind === "mistakes" ? await api.startMistakes(args) : await api.startPractice(args);
+  if (uid !== auth.currentUser?.uid || location.hash !== route || !stillOpen()) return;
+  if (r.suggestedChapter) return r;
+  if (kind === "practice") {
+    const drawn = recentFirst(r.questionIds.slice().reverse(), recent);
+    try { sessionStorage.setItem(recentKey, JSON.stringify(drawn)); } catch { /* Optional rotation. */ }
+  }
+  const mixFrom = args.scopes?.length > 1 && route.startsWith("#/review/") ? route.slice("#/review/".length) : undefined;
+  nextPractice = { uid, mixFrom, sessionId: r.sessionId, ids: r.questionIds, topicStatus: r.topicStatus, opts: { kind, args, available: r.available },
+    title: r.title || (kind === "mistakes" ? "Redo my mistakes" : "Practice") };
+  enterPractice(r.sessionId, kind, args, { reading, experiment, position, steps });
+  return r;
+}
+
+// Both a new draw and a resumed redo return to the current result and list.
+export function enterPractice(sessionId, kind, args, { reading, experiment, position, steps }) {
+  const uid = auth.currentUser.uid, route = location.hash;
+  const fromQuestion = position?.();
+  if (fromQuestion) {
+    history.replaceState({ ...history.state, reviewPosition: fromQuestion }, "");
+  }
+  // An opened receipt uses browser Back. A continuation can span several
+  // sets, so carry its starting row forward until the student returns.
+  const prior = history.state?.retryReturn;
+  const origin = history.state?.continueFrom || prior || history.state;
+  const picker = origin?.redoPicker;
+  const queue = route === "#/history" ? origin?.results : origin?.resultsQueue;
+  const fromReview = (picker?.uid === uid && route.startsWith("#/review/")) ||
+    (kind === "mistakes" && /^#\/practi[cs]e\/mistakes$/.test(route));
+  const fromResults = queue?.uid === uid && (queue.id || queue.report || queue.queue);
+  const fromPractise = /^#\/practi[cs]e$/.test(route) || origin?.fromPractise === uid;
+  const list = fromResults ? { resultsQueue: queue } : fromReview ? { redoPicker: picker?.uid === uid ? picker : { uid } }
+    : fromPractise ? { fromPractise: uid } : null;
+  location.hash = `#/practice/${sessionId}`;
+  if (args.fromAttempt) {
+    // A redo goes back through the source paper before returning to the list.
+    const reviewPosition = fromQuestion || prior?.reviewPosition;
+    if (list || reviewPosition) history.replaceState({ retryReturn: { ...list, reviewPosition } }, "");
+  } else if (fromQuestion) history.replaceState({ fromQuestion, continueFrom: list }, "");
+  else if (steps) history.replaceState({ learningPath: { uid, sessionId, chapter: args.chapter, steps } }, "");
+  else if (list) history.replaceState(list, "");
+  else if (experiment?.uid === uid) history.replaceState({ experiment }, "");
+  else if (reading?.uid === uid) history.replaceState({ reading }, "");
+}
+
+/** Practise page: a random set by book / chapter / subtopic / skill, and "Redo my mistakes". */
+export async function practisePage(user, mode = "") {
+  const focusMistakes = mode.startsWith("mistakes");
+  const heading = el("h1");
+  const route = location.hash;
+@@ 24 45 57 @@
+  let limit;
+  try { limit = await chapterLimit(user); }
+  catch {
+    if (auth.currentUser?.uid === user.uid && location.hash === route) mount(el("section", {}, [
+      el("h1", {}, "Practise"), el("p", { role: "alert" }, "Could not load your class chapters."),
+      el("button", { type: "button", class: "btn", onclick: () => practisePage(user, mode) }, "Try again"),
+    ]));
+    return;
+  }
+  const books = limitBooks(await getBooks(), limit);
+  if (auth.currentUser?.uid !== user.uid || location.hash !== route) return;
+  const reset = el("button", { type: "button", class: "linkbtn" }, "Reset");
+  const fresh = el("button", { type: "button", "aria-controls": "new-questions" }, "New questions");
+  const redo = el("button", { type: "button", "aria-controls": "redo-questions" }, "My mistakes");
+  const controls = el("div", { class: "practice-mode", role: "group", "aria-label": "Practice type" }, [fresh, redo]);
+  const { panel, preview } = practicePanel(user.uid, books, limit, reset);
+  const later = el("div");
+  const unsure = el("div");
+  const drafts = practiceDrafts(user.uid);
+  const resume = el("div");
+  const memory = drafts.find(d => d.revisit);
+  if (memory) later.append(memoryResume(memory));
+  const mistakes = mistakesPanel(user.uid, books, redo, later, mode === "mistakes/topics", preview);
+  // Both choices keep their own selection. Switching never issues a practice set.
+  function choose(retry) {
+    panel.hidden = retry;
+    const sets = resumePractice(retry ? drafts.filter(d => d.review && d !== memory) : drafts);
+    resume.replaceChildren(...(sets ? [sets] : []));
+    heading.textContent = retry ? "Review" : "Practise";
+    later.hidden = unsure.hidden = !retry;
+    if (retry && !unsure.hasChildNodes()) showFlagged(user, unsure);
+    mistakes.hidden = !retry;
+    fresh.setAttribute("aria-pressed", String(!retry));
+    redo.setAttribute("aria-pressed", String(retry));
+  }
+  function switchTo(retry) {
+    if (retry === panel.hidden) return;
+    history.replaceState(history.state, "", retry ? "#/practise/mistakes" : "#/practise");
+    choose(retry);
+    updateChrome();
+    (retry ? fresh : redo).focus({ preventScroll: true });
+  }
+  fresh.addEventListener("click", () => switchTo(false));
+  redo.addEventListener("click", () => switchTo(true));
+  choose(focusMistakes);
+  mount(el("section", { class: "practice-page" }, [
+    el("div", { class: "set-heading" }, [heading, reset, controls]),
+    resume, panel, later, mistakes, unsure,
+  ]));
+  if (mode === "topics") {
+    history.replaceState(history.state, "", "#/practise");
+    panel.querySelector(".mix-picker:not([hidden]) .mix-open")?.click();
+  }
+  if (focusMistakes) {
+    if (mode === "mistakes/topics") history.replaceState(history.state, "", "#/practise/mistakes");
+    heading.tabIndex = -1;
+    heading.focus({ preventScroll: true });
+@@ 72 18 4 @@
+/** Top-bar status for students: assignments waiting, and "4A · 132 pts". */
+export function refreshStudentStatus(user, fresh = false) {
+  refreshPoints(user);
+  return assignmentsFor(user, fresh).catch(e => console.warn(e));
+@@ 91 60 0 @@
+@@ 160 16 37 @@
+/** Students and teacher previews get the same top ten, without private columns. */
+export async function leaderboardPage(user) {
+  const show = beginView();
+  const picker = user.isTeacher ? await teacherBoardPicker() : null;
+  const head = el("h1", {}, "Leaderboard");
+  const { controls, body, refresh } = boardControls(picker, (r, period) => {
+    if (!r.form && !(picker && r.title)) {
+      head.textContent = "Leaderboard";
+      return [el("p", { class: "muted" }, picker ? "No board to show for this choice." : "Ask your physics teacher to check your class name. It should start with your form number, e.g. 4A.")];
+    }
+    const title = r.title || r.form;
+    head.textContent = title === "Whole school" ? "Whole-school leaderboard" : `${title} leaderboard`;
+    const rows = r.rows.slice(0, 10);
+    if (!rows.length) {
+      const when = period === "all" ? "yet" : period === "week" ? "this week" : "this month";
+      return [el("p", { class: "muted" }, picker
+        ? `No points on this board ${when}. Try another board or "All time".`
+        : period === "all" ? "You have 0 points — finish a practice set to get on the board!" : `You have 0 points ${when} — no one has any yet. Be the first!`)];
+    }
+    const t = el("table", { class: "grid board" }, [el("tr", {}, ["#", "Student", "Points"].map((h) => el("th", { scope: "col" }, h)))]);
+    rows.forEach((x) => t.append(el("tr", { class: x.me ? "me" : "" }, [rankCell(x.rank), el("td", {}, x.label), el("td", {}, String(x.pts))])));
+    return picker ? [t] : [myRankLine(r), t];
+  }, head);
+  const preview = picker && el("small", { class: "muted" }, "Student preview");
+  if (show(el("section", { class: "leaderboard" }, [preview, head, controls, body, pointsPanel(true)]))) refresh();
+}
+
+// The same screen offers both due reviews and new sets. A second draw would
+// create an unused session and let the first response decide where we land.
+async function startReviewSet(origin, kind, args) {
+  const page = origin.closest(".practice-page, .progress");
+  const controls = page.querySelectorAll(".review-later, .redo-now button, .mistakes .practice-controls, .redo-topics, .chapter-progress");
+  for (const control of controls) control.inert = true;
+  try {
+    await startSet(kind, args, () => origin.isConnected);
+  } finally {
+    for (const control of controls) control.inert = false;
+@@ 177 30 38 @@
+}
+
+function reviewStart(available, revisit, alternative = false) {
+  const count = Math.min(5, available ?? 5);
+  const label = available == null ? (alternative ? "Start new set" : "Start review")
+    : `${alternative ? "New set ·" : revisit ? "Review" : "Redo"} ${count} question${count === 1 ? "" : "s"}`;
+  const button = el("button", { type: "button", class: alternative ? "linkbtn new-review" : "btn" }, label);
+  button.addEventListener("click", async () => {
+    button.disabled = true;
+    button.textContent = "Starting…";
+    try { await startReviewSet(button, "mistakes", { revisit, count }); }
+    catch (e) {
+      if (button.isConnected && !button.closest("[hidden]")) toast(practiceStartError(e), "error");
+    } finally {
+      button.disabled = false;
+      button.textContent = label;
+      if (button.isConnected && !button.closest("[hidden]") && document.activeElement === document.body)
+        button.focus({ preventScroll: true });
+    }
+  });
+  return button;
+}
+
+function memoryResume(draft) {
+  return el("div", { class: "review-later" }, [
+    el("span", {}, [el("strong", {}, "Review from memory"), el("small", {}, draftProgress(draft)),
+      draft.temporary ? el("small", { class: "unsaved-set" }, "Not saved") : null]),
+    el("button", { type: "button", class: "btn memory-resume",
+      onclick: () => enterPractice(draft.id, "mistakes", {}, {}) },
+      draft.position && draft.total > 1 ? "Resume Q" + draft.position : "Resume"),
+  ]);
+}
+
+function memoryReview({ revisit: n, nextReviewAt }, inProgress) {
+  if (inProgress && n) {
+    // A fresh draw can overlap an unfinished review. Keep resume first.
+    inProgress.append(reviewStart(n, true, true));
+    return null;
+@@ 208 6 98 @@
+  if (!n) {
+    if (!nextReviewAt) return null;
+    // Round up so the displayed minute never invites an early start.
+    const ready = new Date(Math.ceil(nextReviewAt / 60000) * 60000);
+    const row = el("div", { class: "review-later scheduled-review", "aria-live": "polite" }, [
+      el("strong", {}, "Next memory review"),
+      el("time", { datetime: ready.toISOString() }, schoolDate(ready, {
+        weekday: "short", day: "numeric", month: "short", hour: "numeric", minute: "2-digit",
+      })),
+    ]);
+    // Offer a start without polling or guessing a count. Only the server can
+    // decide what is still due when the student actually starts.
+    const timer = window.setTimeout(() => {
+      if (inProgress) {
+        row.remove();
+        inProgress.append(reviewStart(null, true, true));
+      } else row.replaceChildren(el("strong", {}, "Review from memory"), reviewStart(null, true));
+    }, ready.getTime() - Date.now());
+    window.addEventListener("hashchange", () => window.clearTimeout(timer), { once: true });
+    return row;
+  }
+  return el("div", { class: "review-later" }, [
+    el("span", {}, [el("strong", {}, "Review from memory"),
+      el("small", {}, `${n} question${n === 1 ? "" : "s"} corrected 3+ days ago`)]),
+    reviewStart(n, true),
+  ]);
+}
+
+// A flag may outlive the recent Results window. Read just the missing receipts,
+// never a review or an answer key, until the student opens the set.
+function markedIds(uid, known = []) {
+  const prefix = "physics:" + uid + ":review-";
+  const loaded = new Set(known.map(a => a.id));
+  try {
+    return Object.keys(sessionStorage).filter(k => k.startsWith(prefix))
+      .map(k => k.slice(prefix.length))
+      .filter(id => id && !id.includes("/") && !loaded.has(id) && quizDraft(uid, "review-" + id).flagged.length);
+  } catch { return []; }
+}
+
+async function readMarked(uid, ids) {
+  const results = await Promise.allSettled(ids.map(id => getDoc(doc(db, "attempts", id))));
+  const marked = [];
+  let failed = false;
+  for (const result of results) {
+    if (result.status === "rejected") {
+      // A deleted receipt can also be unreadable under the owner-only rule.
+      if (result.reason?.code !== "permission-denied") failed = true;
+      continue;
+    }
+    const receipt = result.value.data();
+    if (receipt?.uid === uid && reviewFlags(uid, result.value.id, receipt).length)
+      marked.push({ ...receipt, id: result.value.id });
+  }
+  marked.sort((a, b) => toDate(b.submittedAt) - toDate(a.submittedAt));
+  return { marked, failed };
+}
+
+async function showFlagged(user, host) {
+  const ids = markedIds(user.uid);
+  if (!ids.length) return;
+  host.replaceChildren(loading("Checking flags…"));
+  const { marked, failed } = await readMarked(user.uid, ids);
+  if (!host.isConnected || auth.currentUser?.uid !== user.uid) return;
+  host.replaceChildren();
+  if (!marked.length && !failed) return;
+  host.append(el("h2", {}, "Marked unsure"));
+  if (marked.length) {
+    const labels = new Map();
+    const links = recentResults(user, marked, labels, (e, attemptId) => {
+      if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.defaultPrevented) return;
+      e.preventDefault();
+      const flagReturn = { uid: user.uid, attemptId };
+      const picker = history.state?.redoPicker;
+      const redoPicker = { ...(picker?.uid === user.uid && picker), uid: user.uid, flagReturn };
+      history.replaceState({ ...history.state, flagReturn }, "");
+      location.hash = e.currentTarget.hash;
+      history.replaceState({ fromFlags: user.uid, continueFrom: { redoPicker } }, "");
+    });
+    host.append(links);
+    for (const a of marked) {
+      const label = labels.get(a.id);
+      if (!label || user.isTeacher) continue;
+      label.textContent = "Checking release…";
+      getDoc(doc(db, "classes", a.classId, "assignments", a.assignmentId)).then(snap => {
+        label.textContent = snap.exists() ? assignmentTiming(snap.data()) : "Open to check release";
+      }, () => { label.textContent = "Open to check release"; });
+    }
+    const saved = history.state?.flagReturn;
+    if (saved?.uid === user.uid && !host.hidden && document.activeElement === host.closest("section")?.querySelector("h1")) {
+      const link = [...links.querySelectorAll("a")].find(a => a.hash === "#/review/" + saved.attemptId);
+      (link || links.querySelector("a")).focus();
+    }
+  }
+  if (failed) host.append(el("div", { role: "status" }, [
+    "Some marked sets couldn’t load. ",
+    el("button", { type: "button", class: "linkbtn", onclick: () => showFlagged(user, host) }, "Try again"),
+  ]));
+@@ 217 4 4 @@
+function mistakesPanel(uid, books, redo, later, chooseTopics, preview) {
+  const saved = history.state?.redoPicker?.uid === uid ? history.state.redoPicker : null;
+  const info = el("p", { class: "muted", role: "status", tabindex: "-1" });
+  const countSel = el("select", { "aria-label": "Number of questions" });
+@@ 222 15 26 @@
+  let mix;
+  const choices = el("div", { class: "redo-choices" });
+  const shortcut = el("div", { class: "redo-topics" });
+  const row = el("div", { class: "row practice-controls" }, [choices, el("div", { class: "practice-start" }, [countSel, go])]);
+  row.hidden = true;
+  const tour = tourButton([
+    { target: () => shortcut.querySelector("button"), title: "Start with one chapter",
+      text: "Select a chapter to start straight away. The number shows how many questions you can retry." },
+    { target: () => choices.querySelector(".mix-open"), title: "Mix chapters",
+      text: "Pick chapters together, choose how many questions to redo and start here." },
+    { target: () => row.querySelector(".practice-start"), title: "Redo mistakes",
+      text: "Start a set from your selection. If you haven’t chosen any topics, you’ll practise across all of them." },
+    { target: () => later.querySelector(".review-later:has(button)"), title: "Review from memory",
+      text: "Try questions you corrected at least three days ago." },
+  ], "Tour");
+  tour.hidden = true;
+  const retry = el("button", { type: "button", class: "btn", onclick: () => load(true) }, "Try again");
+  async function load(retrying = false) {
+    info.textContent = "Checking your past answers…";
+    let result;
+    try {
+      result = await preview();
+    } catch (e) {
+      if (!row.isConnected) return;
+      if (/permission-denied$|unauthenticated$|resource-exhausted$/.test(e?.code)) info.textContent = errMsg(e);
+      else info.replaceChildren("Couldn’t load your mistakes. ", retry);
+@@ 238 5 96 @@
+    if (!row.isConnected) return;
+    if (result) show(result);
+    if (retrying && redo.getAttribute("aria-pressed") === "true" && document.activeElement === document.body)
+      (info.querySelector("button") || choices.querySelector(".mix-open") || info).focus();
+  }
+  load();
+  function show(r) {
+    const memory = memoryReview(r, later.firstElementChild);
+    if (memory) later.append(memory);
+    if (!r.available) { info.textContent = "No mistakes to redo right now."; return; }
+    redo.append(el("span", {}, " (" + r.available + ")"));
+    // Keep questions from older editions selectable even if a chapter has moved.
+    const chapters = new Map(Object.entries(r.byChapter || {}));
+    const topics = new Map(Object.entries(r.byTopic || {}));
+    const available = [];
+    for (const book of books) {
+      const count = topics.get(book.en) || 0;
+      const included = book.chapters.filter(ch => chapters.has(String(ch.id)))
+        .map(ch => ({ ...ch, count: chapters.get(String(ch.id)), subtopics: [] }));
+      if (count || included.length) available.push({ ...book, count, chapters: included });
+      topics.delete(book.en);
+      included.forEach(ch => chapters.delete(String(ch.id)));
+    }
+    for (const [en, count] of topics) available.push({ en, count, chapters: [] });
+    if (chapters.size) available.push({ en: "Other chapters", count: 0,
+      chapters: [...chapters].map(([id, count]) => ({ id, no: id, en: "", count })) });
+    let preferred = saved?.preferred ?? null;
+    // Save only the filter on this history entry. Counts and eligibility always
+    // come from the latest preview, including when a corrected chapter drops out.
+    function remember() {
+      history.replaceState({ ...history.state, redoPicker: { uid, scopes: mix.scopes, preferred } }, "");
+    }
+    countSel.addEventListener("change", () => { preferred = Number(countSel.value); remember(); });
+    function sizeOptions() {
+      const scopes = mix.scopes;
+      const one = scopes.length === 1 ? scopes[0] : null;
+      const combined = scopes.length > 1 && r.groups;
+      const total = combined
+        ? r.groups.reduce((sum, g) => sum + (scopes.some(s => inScope(g, s)) ? g.count : 0), 0)
+        : r.byChapter?.[one?.chapter] || r.byTopic?.[one?.topic] || r.available;
+      const max = Math.min(20, total);
+      const options = practiceLengths(scopes.length, preferred, max);
+      const approximate = scopes.length > 1 && !combined;
+      shortcut.hidden = !!scopes.length;
+      info.textContent = approximate ? "Incorrect or unanswered questions in these topics."
+        : total + (total === 1 ? " mistake" : " mistakes");
+      if (approximate) for (const option of options) option.textContent = "Up to " + option.textContent;
+      countSel.replaceChildren(...options);
+      countSel.hidden = options.length === 1;
+    }
+    mix = topicPicker(available, [], () => null, () => {
+      sizeOptions();
+      remember();
+    });
+    // Older previews lack the shared-question counts needed for an exact length.
+    if (r.groups) configurePracticePicker(mix.node, {
+      redo: true, pool: () => r.groups, describeMix, suggestSize, max: maxPracticeSize,
+      defaultSize: topics => practiceSize(topics, preferred),
+      setSize: n => { preferred = n; },
+      start: () => go.click(),
+    });
+    if (saved?.scopes?.length) mix.restore(saved.scopes);
+    sizeOptions();
+    if (saved?.scopes?.length && !mix.scopes.length) {
+      info.textContent = "No mistakes left in these topics. " + r.available + " more to review.";
+    }
+    choices.append(mix.node);
+    // Shortcuts start a targeted set. Larger combinations stay in the picker.
+    const chaptersToRedo = available.flatMap(b => b.chapters).sort((a, b) => b.count - a.count);
+    for (const ch of chaptersToRedo.slice(0, 4)) {
+      const target = el("button", { type: "button", onclick: () => {
+        if (row.inert) return;
+        const count = Math.min(Number(countSel.value), ch.count);
+        run({ chapter: String(ch.id), count }, target);
+      } }, [
+        subjectIcon(ch.en),
+        el("strong", {}, [ch.en || "Chapter " + ch.no, ch.en ? el("small", {}, "Ch " + ch.no) : null]),
+        el("span", {}, String(ch.count)), el("span", { "aria-hidden": "true" }, "›"),
+      ]);
+      function labelShortcut() {
+        const n = Math.min(Number(countSel.value), ch.count);
+        target.setAttribute("aria-label", "Redo " + n + (n === 1 ? " question" : " questions") +
+          " · Ch " + ch.no + (ch.en ? " " + ch.en : ""));
+      }
+      labelShortcut();
+      countSel.addEventListener("change", labelShortcut);
+      shortcut.append(target);
+    }
+    row.hidden = tour.hidden = false; go.disabled = false;
+    if (chooseTopics && redo.getAttribute("aria-pressed") === "true" && !mix.node.hidden) mix.open();
+  }
+  go.addEventListener("click", () => {
+    const pick = mix.scopes.length === 1 ? mix.scopes[0] : { scopes: mix.scopes };
+    run({ ...pick, count: Number(countSel.value) });
+  });
+  async function run(args, origin = go) {
+@@ 244 0 1 @@
+    go.textContent = "Preparing…";
+@@ 245 5 12 @@
+      await startReviewSet(origin, "mistakes", args);
+    } catch (e) {
+      if (!row.isConnected || redo.getAttribute("aria-pressed") !== "true") return;
+      toast(practiceStartError(e), "error");
+    } finally {
+      go.disabled = false;
+      go.textContent = "Redo my mistakes";
+      if (row.isConnected && location.hash === "#/practise/mistakes" && document.activeElement === document.body)
+        origin.focus();
+    }
+  }
+  return el("div", { class: "panel mistakes", id: "redo-questions" }, [el("div", { class: "review-summary" }, [info, tour]), row, shortcut]);
+@@ 252 22 6 @@
+function practiceOptions(sd) {
+  const filters = { fromAttempt: sd.fromAttempt, retryIds: sd.retryIds, revisit: sd.revisit, previousIds: sd.previousIds, scopes: sd.scopes, excludeId: sd.excludeId, topic: sd.topic,
+    chapter: sd.chapter, count: sd.requestedCount || sd.questionIds.length };
+  if (sd.mode !== "mistakes") Object.assign(filters, { subtopic: sd.subtopic, skill: sd.skill, minLikes: sd.minLikes });
+  return { kind: sd.mode === "mistakes" ? "mistakes" : "practice", available: sd.available,
+    args: Object.fromEntries(Object.entries(filters).filter(([, v]) => v != null)) };
+@@ 276 10 2 @@
+function recentFirst(newest, earlier = []) {
+  return [...new Set([...newest, ...earlier])].slice(0, 200);
+@@ 288 2 80 @@
+function continued(args, ids) {
+  return { ...args, previousIds: recentFirst(ids.slice().reverse(), args.previousIds) };
+}
+
+function nextSet(opts, ids, sessionId) {
+  if (opts.args.revisit) {
+    if (!(opts.available > ids.length)) return { revisit: true };
+    return { revisit: true, label: "Continue memory review",
+      run: active => startSet("mistakes", continued(opts.args, ids), active) };
+  }
+  // A path is only a navigation hint. The server checks availability at each draw.
+  const path = history.state?.learningPath;
+  const steps = path?.uid === auth.currentUser?.uid && path?.sessionId === sessionId &&
+    opts.kind === "practice" && opts.args.chapter ? path.steps : null;
+  const step = steps?.[0];
+  return {
+    advance: step && (drafts => {
+      const draft = drafts.find(d => d.pathChapter === step.chapter);
+      const args = { chapter: step.chapter, count: step.count };
+      const remaining = { steps: steps.slice(1) };
+      return {
+        label: (draft ? "Resume: " : "Next: ") + step.title,
+        run: active => draft ? enterPractice(draft.id, "practice", args, remaining)
+          : startSet("practice", args, active, remaining),
+      };
+    }),
+    label: steps ? "Practise this chapter again" : opts.kind === "mistakes" ? "Continue with mistakes" : "Continue with another set",
+    allIncluded: opts.kind === "mistakes" && opts.available === ids.length,
+    moreMistakes: opts.kind === "mistakes" && opts.available > ids.length,
+    run: active => startSet(opts.kind, continued(opts.args, ids), active, { steps }),
+  };
+}
+
+// Keep navigation hints only. The original question and its release status
+// are fetched again on return. Reading searches stay out of session storage.
+function draftQueue(uid, state) {
+  if (state?.fromPractise === uid) return { fromPractise: uid };
+  if (state?.redoPicker?.uid === uid) return { redoPicker: state.redoPicker };
+  if (state?.resultsQueue?.uid === uid) {
+    // Search and list filters stay on the history entry, not in saved drafts.
+    const { queue, chapters, count, id, report } = state.resultsQueue;
+    return { resultsQueue: { uid, queue, chapters, count, id, report } };
+  }
+}
+
+function practiceOrigin(uid, state) {
+  if (state?.learningPath?.uid === uid) return { learningPath: state.learningPath };
+  if (state?.fromQuestion?.uid === uid)
+    return { fromQuestion: state.fromQuestion, continueFrom: draftQueue(uid, state.continueFrom) };
+  if (state?.retryReturn) {
+    const queue = draftQueue(uid, state.retryReturn);
+    const pos = state.retryReturn.reviewPosition;
+    const reviewPosition = pos?.uid === uid ? pos : undefined;
+    if (queue || reviewPosition) return { retryReturn: { ...queue, reviewPosition } };
+  }
+  const queue = draftQueue(uid, state);
+  if (queue) return queue;
+  if (state?.experiment?.uid === uid) return { experiment: state.experiment };
+  if (state?.reading?.uid === uid) return { reading: { uid, id: state.reading.id } };
+}
+
+// Retry the same read, never a new draw or a submission. A later visit to
+// the same URL owns a different loading element, even for the same user.
+async function openSet(user, load) {
+  const route = location.hash;
+  const pending = loading();
+  mount(pending);
+  const current = () => pending.isConnected && location.hash === route && auth.currentUser?.uid === user.uid;
+  function retry(message, title, saved) {
+    if (!current()) return;
+    const button = el("button", { type: "button", class: "btn primary", onclick: () => {
+      if (button.isConnected && location.hash === route && auth.currentUser?.uid === user.uid) openSet(user, load);
+    } }, "Try again");
+    mount(el("section", { class: "set-retry" }, [
+      title ? el("h1", {}, title) : null,
+      el("p", { role: "alert" }, message),
+      saved ? el("p", { class: "muted" }, "Your draft is still in this tab.") : null,
+      el("div", { class: "row" }, [button, el("a", { class: "btn", href: "#/" }, "Back to Learn")]),
+    ]));
+  }
+@@ 291 3 1 @@
+    await load({ current, retry });
+@@ 295 0 3 @@
+    if (!current()) return;
+    if (/^(functions\/)?(unavailable|deadline-exceeded)$/.test(e?.code) || e instanceof TypeError && /fetch|network|load failed/i.test(e.message))
+      return retry("Couldn’t load this set. Check your connection and try again.");
+@@ 299 22 2 @@
+export function practiceView(user, sessionId) {
+  return openSet(user, opening => loadPractice(user, sessionId, opening));
+@@ 323 3 428 @@
+async function loadPractice(user, sessionId, opening) {
+  const saveKey = "resp-practice-" + sessionId;
+  let origin = practiceOrigin(user.uid, history.state);
+  let ids, opts, topicStatus, mixFrom, checkedResponses, title = "Practice";
+  if (nextPractice?.sessionId === sessionId && nextPractice.uid === user.uid) {
+    ({ ids, opts, topicStatus, mixFrom, title } = nextPractice);
+    nextPractice = null;
+  } else {
+    const s = await getDoc(doc(db, "sessions", sessionId));
+    if (!opening.current()) return;
+    if (!s.exists() && s.metadata?.fromCache) return opening.retry("Connect to check this practice set.");
+    if (!s.exists()) {
+      saveQuizDraft(user.uid, "resp-practice-" + sessionId, {}, new Set());
+      return mount(el("p", { class: "error" }, "Practice set not found."));
+    }
+    const sd = s.data();
+    if (!origin) {
+      origin = practiceOrigin(user.uid, quizDraft(user.uid, saveKey).origin);
+      if (origin) {
+        history.replaceState({ ...origin, resumed: true }, "");
+        updateChrome();
+      }
+    }
+    if (sd.submitted) {
+      const attemptId = "practice_" + sessionId;
+      history.replaceState(history.state, "", "#/review/" + attemptId);
+      updateChrome();
+      return reviewView(user, attemptId, sd);
+    }
+    ids = sd.questionIds;
+    checkedResponses = sd.checkedResponses;
+    topicStatus = sd.topicStatus;
+    if (sd.title) title = sd.title;
+    opts = practiceOptions(sd);
+  }
+  // after marking: "Continue with another set" starts a new set with the same choices
+  // A single source question can lead to several distinct lab exercises.
+  if (origin?.fromQuestion) origin.fromQuestion = { ...origin.fromQuestion, practiceTopic: opts.args.subtopic || null };
+  const next = nextSet(opts, ids, sessionId);
+  const chapter = opts.args.chapter;
+  if (chapter && title === "Practice: " + chapterShort(chapter) && chapterName(chapter))
+    title += " · " + chapterName(chapter);
+  await runQuiz({
+    uid: user.uid, user,
+    allTopics: opts.kind === "practice" && !opts.args.scopes?.length && !opts.args.topic &&
+      !opts.args.chapter && !opts.args.subtopic && !opts.args.revisit && !opts.args.skill,
+    title, questionIds: ids, practice: true, topicStatus, requestedCount: opts.args.count, scopes: opts.args.scopes, saveKey, next, student: !user.isTeacher,
+    origin, mixFrom, review: opts.kind === "mistakes" || !!origin?.fromQuestion,
+    sessionId, checkedResponses, attemptId: "practice_" + sessionId,
+    backHref: opts.args.fromAttempt ? "#/review/" + opts.args.fromAttempt : practiceBack(user),
+    submit: responses => api.submitAnswers({ sessionId, responses }),
+    submitted: () => refreshPoints(user),
+  }, opening);
+}
+
+export function doAssignment(user, classId, assignmentId) {
+  return openSet(user, opening => loadAssignment(user, classId, assignmentId, opening));
+}
+
+async function loadAssignment(user, classId, assignmentId, opening) {
+  // Also handle old bookmarks and a submission made on another device.
+  const assignment = doc(db, "classes", classId, "assignments", assignmentId);
+  const [a, attempts] = await Promise.all([
+    getDoc(assignment),
+    getDocs(query(collection(db, "attempts"), where("uid", "==", user.uid), where("assignmentId", "==", assignmentId), limit(1))),
+  ]);
+  if (!opening.current()) return;
+  if (attempts.metadata?.fromCache || a.metadata?.fromCache)
+    return opening.retry("Connect to check whether this assignment has been submitted.");
+  if (!attempts.empty) { location.replace(`#/review/${attempts.docs[0].id}`); return; }
+  if (!a.exists()) return mount(el("p", { class: "error" }, "Assignment not found."));
+  const data = a.data();
+  // A teacher may have cleared the previous submission to allow a new one.
+  saveQuizDraft(user.uid, "review-" + assignmentId + "_" + user.uid, {}, new Set());
+  await runQuiz({
+    uid: user.uid, user,
+    title: data.title, dueAt: toDate(data.dueAt), questionIds: data.questionIds,
+    readDue: async () => {
+      const fresh = await getDoc(assignment);
+      return fresh.metadata?.fromCache ? null : toDate(fresh.data()?.dueAt);
+    },
+    showSource: false, saveKey: `resp-asg-${assignmentId}`, student: !user.isTeacher,
+    attemptId: assignmentId + "_" + user.uid,
+    submit: responses => api.submitAnswers({ classId, assignmentId, responses }),
+    submitted: () => { if (!user.isTeacher) refreshStudentStatus(user, true); },
+  }, opening);
+}
+
+// Hand one Results click its in-flight summary, without storing progress in browser history.
+const openedResult = new WeakMap();
+export function reviewView(user, attemptId, session) {
+  const opened = openedResult.get(user);
+  openedResult.delete(user);
+  return openSet(user, async ({ current }) => {
+    let r;
+    try { r = await api.getReview({ attemptId }); }
+    catch (e) {
+      if (!current()) return;
+      if (!/^(functions\/)?not-found$/.test(e?.code)) throw e;
+      // A bookmark can outlive its submission. Only offer work still assigned to this student.
+      const list = attemptId.endsWith("_" + user.uid) && await assignmentsFor(user, true).catch(() => null);
+      if (!current()) return;
+      const item = list && list.pending.find(a => a.id + "_" + user.uid === attemptId);
+      return mount(el("section", { class: "set-retry" }, [
+        el("h1", {}, item ? item.title : "Result unavailable"),
+        el("p", {}, item ? "This assignment is open again." : "This result is no longer available."),
+        el("div", { class: "row" }, [
+          item ? el("a", { class: "btn primary", href: `#/do/${item.cls.id}/${item.id}` },
+            assignmentProgress(user.uid, item).resume ? "Resume assignment" : "Start assignment") : null,
+          el("a", { class: item ? "btn" : "btn primary", href: "#/" }, "Back to Learn"),
+          item ? null : el("a", { class: "btn", href: "#/history" }, "View results")]),
+      ]));
+    }
+    if (!current()) return;
+    const mix = history.state?.mix;
+    // A redo needs its original queue and size even if the tab has a topic summary.
+    const needsSession = r.sessionId && !session && (r.kind === "mistakes" ||
+      !(mix?.uid === user.uid && mix.attemptId === attemptId));
+    const readSession = () => getDoc(doc(db, "sessions", r.sessionId)).then(s => s.data());
+    // Results and direct links have no draw summary. A missing session must not hide the marked work.
+    const [questions, original] = await Promise.all([
+      getQuestions(r.questionIds), needsSession ? readSession().catch(() => null) : session,
+    ]);
+    if (!current()) return;
+    reconcileDraft(user.uid, attemptId, r);
+    let next = null;
+    if (original) {
+      next = nextSet(practiceOptions(original), r.questionIds, r.sessionId);
+      if (next && original.scopes?.length > 1 && original.topicStatus?.length === original.scopes.length)
+        next.mix = { uid: user.uid, attemptId, scopes: original.scopes, topicStatus: original.topicStatus };
+    } else if (r.sessionId && r.kind !== "mistakes") {
+      // A cached mix can show progress immediately. Fetch its filters only on demand.
+      next = { label: "Continue with another set", run: async active => {
+        const source = await readSession();
+        if (!active()) return;
+        if (!source) return toast("This set is no longer available. Choose topics in Practise.", "error");
+        await startSet("practice", continued(practiceOptions(source).args, r.questionIds), active);
+      } };
+    }
+    showReview({ uid: user.uid, user, title: r.title || "Review", questions, responses: r.responses, result: r,
+      backHref: history.state?.fromResults === user.uid ? "#/history"
+        : history.state?.fromFlags === user.uid ? "#/practise/mistakes"
+        : history.state?.fromLearn === user.uid ? "#/"
+        : original?.fromAttempt ? "#/review/" + original.fromAttempt : practiceBack(user),
+      student: !user.isTeacher, next, retrySummary: opened?.id === attemptId ? opened.summary : null });
+  });
+}
+
+export async function historyView(user) {
+  const show = beginView();
+  const recentLimit = 200;
+  const attempts = await myAttempts(user, recentLimit);
+  if (auth.currentUser?.uid !== user.uid || location.hash !== "#/history") return;
+  const title = el("div", { class: "results-title" }, el("h1", {}, "My results"));
+  const page = el("section", { class: "results-page" }, title);
+  if (!user.isTeacher && attempts.length === recentLimit) {
+    const { marked, failed } = await readMarked(user.uid, markedIds(user.uid, attempts));
+    if (auth.currentUser?.uid !== user.uid || location.hash !== "#/history") return;
+    attempts.push(...marked);
+    if (failed) page.append(el("p", { role: "status" }, [
+      "Some older flags couldn’t load. ", el("a", { href: "#/practise/mistakes" }, "Check in Review"),
+    ]));
+  }
+  const progress = el("div", {}, loading("Loading progress…"));
+  const labels = new Map(), details = new Map();
+  let corrections;
+  function resultDetail(a, line) {
+    details.set(a, line);
+    const update = corrections?.get(a.id);
+    if (update?.corrected && update.submittedAt === a.submittedAt?.toMillis()) {
+      const count = a.total - a.score;
+      const label = count === 1 ? "Corrected later" : `${update.corrected} of ${count} mistakes corrected later`;
+      line.append(el("span", { class: "result-corrected" }, label));
+    }
+    return line;
+  }
+  let awaiting;
+  let focusResult;
+  let focusRedo = false;
+  const restore = history.state?.results?.uid === user.uid ? history.state.results : null;
+  let currentFilters = () => ({});
+  function remember(e, id, report) {
+    if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.defaultPrevented) return;
+    const filters = currentFilters();
+    const results = { uid: user.uid, ...filters, id: report ? null : id, redo: !id, report };
+    history.replaceState({ results }, "");
+    if (!id) return;
+    e.preventDefault();
+    if (!user.isTeacher && summary) openedResult.set(user, {
+      id, summary: summary.then(() => corrections?.get(id), () => null),
+    });
+    location.hash = "#/review/" + id;
+    history.replaceState({ fromResults: user.uid, continueFrom: { resultsQueue: results },
+      reviewPosition: report && { uid: user.uid, attemptId: id, qid: report.qid, submittedAt: report.submittedAt, report: true },
+      markedOnly: !report && filters.filter === "Flagged" }, "");
+  }
+  function timing(a) {
+    if (a.mode !== "assignment" || user.isTeacher) return null;
+    const hint = el("small", { class: "result-release" }, awaiting ? answerTiming(awaiting.get(a.assignmentId)) : "");
+    labels.set(a.assignmentId, hint);
+    return hint;
+  }
+  if (!attempts.length) page.append(el("p", { class: "study-empty" }, ["No results yet.", el("a", { href: "#/practise", class: "btn" }, "Practise")]));
+  else {
+    const del = async (items) => {
+      let removed = 0;
+      try {
+        for (const item of items) {
+          if (item.mode === "assignment") {
+            const result = await api.resetSubmission({ attemptId: item.id, submittedAt: item.submittedAt.toMillis() });
+            if (result.status !== "reset") continue;
+          } else await deleteDoc(doc(db, "attempts", item.id));
+          removed++;
+        }
+        if (page.isConnected) toast(removed === items.length ? `Deleted ${removed} result(s).` : "Some submissions changed. Results refreshed.");
+      } catch (e) {
+        if (page.isConnected) toast(errMsg(e), "error");
+      }
+      if (page.isConnected) historyView(user);
+    };
+    // All filters work on the same receipts. Opening a result checks release
+    // against the current assignment, even for a previously flagged question.
+    const flags = new Map(attempts.map(a => [a.id, reviewFlags(user.uid, a.id, a).length]));
+    const filters = el("div", { class: "result-filters", role: "group", "aria-label": "Filter results" });
+    const t = el("table", { class: "grid history", "aria-label": "Recent results" });
+    const body = el("tbody");
+    const headings = ["Set", "Score", ...(user.isTeacher ? ["Action"] : [])];
+    t.append(el("thead", {}, el("tr", {}, headings.map(h => el("th", { scope: "col" }, h)))), body);
+    const more = el("button", { type: "button", class: "linkbtn more-results" });
+    const detail = resultDetails(attempts);
+    const search = el("input", { type: "search", class: "result-search", placeholder: "Search by title or paper reference",
+      "aria-label": "Find a set by title or practice paper reference", value: restore?.query || "" });
+    const status = el("div", { role: "status", class: "result-count muted" });
+    const matches = new Map();
+    let selected = attempts, matching = attempts, expanded = false, filter = "All";
+    function narrow() {
+      matches.clear();
+      const match = searchMatcher(search.value);
+      const term = search.value.trim().toLowerCase();
+      matching = !match ? selected : selected.filter(a => {
+        if ((a.title || "Practice").toLowerCase().includes(term)) return true;
+        if (a.mode !== "practice") return false;
+        for (const id of a.questionIds || []) {
+          const source = questionSource(id);
+          if (source && match(source, "")) { matches.set(a.id, source); return true; }
+        }
+        return false;
+      });
+      status.textContent = !term ? "" : matching.length ? matching.length + (matching.length === 1 ? " match" : " matches")
+        : "No matches in " + (filter === "All" ? "recent results" : filter) + ".";
+      if (filter === "Flagged" && !selected.length) status.textContent = "No flagged sets left.";
+      if (!matching.length && filter !== "All") status.append(el("button", {
+        type: "button", class: "linkbtn", onclick: () => {
+          filters.firstElementChild.click();
+          (term ? search : filters.firstElementChild).focus();
+        },
+      }, term ? "Search all" : "Show all results"));
+    }
+    search.addEventListener("input", () => {
+      expanded = false;
+      narrow();
+      drawResults();
+    });
+    focusRedo = restore?.redo;
+    // Record the queue before Resume changes the route synchronously.
+    progress.addEventListener("click", e => {
+      if (e.target.closest(".review-queues button")) {
+        const queue = e.target.closest(".review-later") ? "memory" : "redo";
+        history.replaceState({ results: { uid: user.uid, ...currentFilters(), queue } }, "");
+      } else if (e.target.closest(".redo-now a")) remember(e);
+    }, true);
+    currentFilters = () => ({ filter, expanded, query: search.value });
+    function drawResults() {
+      labels.clear();
+      details.clear();
+      body.replaceChildren();
+      let lastDay;
+      const today = hkDay(new Date()), yesterday = hkDay(new Date(Date.now() - 86400000));
+      for (const a of expanded ? matching : matching.slice(0, 5)) {
+        const date = toDate(a.submittedAt);
+        const day = date && hkDay(date);
+        const group = day && day !== lastDay ? el("strong", { class: "result-day" },
+          day === today ? "Today" : day === yesterday ? "Yesterday" : schoolDate(date, { month: "short", day: "numeric", year: "numeric" })) : null;
+        lastDay = day;
+        const n = flags.get(a.id);
+        body.append(el("tr", { class: n ? "flagged-results" : "" }, [
+          el("td", {}, [group, el("a", { href: `#/review/${a.id}`, onclick: e => remember(e, a.id) }, a.title || "Practice"),
+            resultDetail(a, detail(a, n, matches.get(a.id), true)), timing(a)]),
+          el("td", {}, [`${a.score}/${a.total}`, a.total ? el("small", {}, Math.round(100 * a.score / a.total) + "%") : null]),
+          user.isTeacher ? el("td", {}, el("button", { class: "linkbtn", type: "button", "aria-label": "Delete " + (a.title || "result"),
+            onclick: () => confirm("Delete this result?") && del([a]) }, "delete")) : null,
+        ]));
+      }
+      t.hidden = !matching.length;
+      if (clearAll) clearAll.hidden = matching.length !== attempts.length;
+      more.hidden = matching.length <= 5;
+      more.textContent = expanded ? "Show latest 5" : `Show ${matching.length - 5} more`;
+    }
+    function addFilter(label, sets, hint, key = label) {
+      if (!sets.length && restore?.filter !== key) return;
+      const button = el("button", { class: "linkbtn", type: "button", "aria-pressed": String(sets === attempts),
+        "aria-label": hint, title: hint, onclick: () => {
+          filter = key;
+          for (const tab of filters.children) tab.setAttribute("aria-pressed", String(tab === button));
+          selected = sets;
+          expanded = false;
+          narrow();
+          drawResults();
+        } }, label);
+      filters.append(button);
+      if (restore?.filter === key) {
+        for (const tab of filters.children) tab.setAttribute("aria-pressed", String(tab === button));
+        filter = key;
+        selected = sets;
+      }
+    }
+    addFilter("All", attempts);
+    const assignments = attempts.filter(a => a.mode === "assignment");
+    if (assignments.length && assignments.length !== attempts.length) {
+      addFilter("Practice", attempts.filter(a => a.mode === "practice"));
+      addFilter("Assignments", assignments);
+    }
+    const marked = attempts.filter(a => flags.get(a.id));
+    addFilter(`Flagged (${marked.length})`, marked, "Flagged sets in this tab", "Flagged");
+    narrow();
+    const clearAll = user.isTeacher ? el("p", {}, el("button", { class: "btn small danger", type: "button",
+      onclick: () => confirm(`Delete all ${attempts.length} of your results? This can't be undone.`) && del(attempts) }, "Delete all my results")) : null;
+    const index = matching.findIndex(a => a.id === restore?.id);
+    expanded = matching.length > 5 && (index >= 5 || (filter === restore?.filter && restore.expanded));
+    more.addEventListener("click", () => {
+      expanded = !expanded;
+      drawResults();
+      if (expanded) body.rows[5].querySelector("a").focus();
+      else t.scrollIntoView({ block: "start" });
+    });
+    drawResults();
+    if (index >= 0) focusResult = body.rows[index].querySelector("a");
+    else if (filter === "Flagged" && restore?.id)
+      focusResult = body.querySelector("a") || status.querySelector("button");
+    if (filters.childElementCount > 1 || attempts.length > 5 || search.value) {
+      const tools = el("div", { class: "results-tools" });
+      if (filters.childElementCount > 1) tools.append(filters);
+      if (attempts.length > 5 || search.value) tools.append(search);
+      page.append(tools, status);
+    }
+    page.append(t, more);
+    if (clearAll) page.append(clearAll);
+    page.append(progress);
+  }
+  if (!show(page)) return;
+  if (focusResult) {
+    focusResult.focus({ preventScroll: true });
+    focusResult.scrollIntoView?.({ block: "center" });
+  }
+  const summary = attempts.length && api.myProgress({ results: !user.isTeacher }).then(data => {
+    corrections = new Map(data.corrections?.map(row => [row.attemptId, row]));
+    for (const [a, line] of details) resultDetail(a, line);
+    awaiting = new Map(data.awaiting?.map(a => [a.assignmentId, a.after]));
+    for (const [id, label] of labels) label.textContent = answerTiming(awaiting.get(id));
+    return data;
+  });
+  const progressReady = attempts.length && progressPanel(user, summary, restore, currentFilters).then(panel => {
+    progress.replaceChildren(panel);
+    const topics = panel.querySelector(".areas2");
+    if (topics) {
+      topics.tabIndex = -1;
+      progress.prepend(el("button", { type: "button", class: "linkbtn jump-topics", onclick: () => {
+        topics.focus({ preventScroll: true });
+        topics.scrollIntoView({ block: "start" });
+      } }, "Progress by topic →"));
+    }
+    if ((focusRedo || restore?.queue) && progress.isConnected && document.activeElement === document.body) {
+      const target = panel.querySelector(focusRedo ? ".redo-now a, .redo-now button"
+        : restore.queue === "chapters" ? ".chapter-progress input:checked"
+        : restore.queue === "memory" ? ".review-later button" : ".redo-now button") || panel.querySelector("h2");
+      if (target) {
+        if (target.tagName === "H2") target.tabIndex = -1;
+        target.focus({ preventScroll: true });
+        target.scrollIntoView?.({ block: "center" });
+      }
+    }
+  }).catch(e => { progress.textContent = errMsg(e); });
+  const reports = el("button", { type: "button", class: "linkbtn" });
+  async function loadReports() {
+    reports.disabled = true;
+    let rp;
+    try {
+      rp = await myReportsPanel(user, { attempts, preview: user.isTeacher, onOpen: remember, returnTo: restore?.report });
+    } catch {
+      if (!page.isConnected || auth.currentUser?.uid !== user.uid) return;
+      reports.textContent = "Retry loading feedback";
+      reports.disabled = false;
+      reports.onclick = loadReports;
+      if (!reports.isConnected) title.append(reports);
+      return;
+    }
+    if (!page.isConnected || auth.currentUser?.uid !== user.uid) return;
+    if (!rp) {
+      if (reports.isConnected) {
+        reports.replaceWith(el("span", { class: "muted", role: "status" }, "No reports or requests yet."));
+      }
+      return;
+    }
+    page.append(rp);
+    reports.disabled = false;
+    reports.textContent = "Reports & replies ↓";
+    reports.onclick = () => {
+      const heading = rp.querySelector("h2");
+      heading.tabIndex = -1;
+      heading.focus({ preventScroll: true });
+      heading.scrollIntoView?.({ block: "start" });
+    };
+    if (!reports.isConnected) title.append(reports);
+    const link = rp.querySelector(".report-return");
+    if (link) {
+      await progressReady;
+      if (link.isConnected && document.activeElement === document.body) {
+        link.focus({ preventScroll: true });
+        link.scrollIntoView?.({ block: "center" });
+      }
+    }
+  }
+  await loadReports();
+}
+
+// ---------------------------------------------------------------- My progress (below recent results)
+async function progressPanel(user, progressData, restore, currentFilters) {
+  const box = el("div", { class: "panel progress" }, [el("h2", {}, "Overall progress")]);
+@@ 329 1 1 @@
+    [p, books, ex] = await Promise.all([progressData, getBooks().catch(() => []),
+@@ 339 1 1 @@
+    card("questions marked", p.answered, p.answered ? `${p.correct} correct` : ""),
+@@ 341 1 1 @@
+    card("sets in 7 days", p.week),
+@@ 344 4 18 @@
+  if (p.hidden) box.append(el("p", { class: "muted small" }, `${p.hidden} assignment${p.hidden > 1 ? "s are" : " is"} not counted yet in the percentages. Answers are awaiting release.`));
+  const draft = practiceDrafts(user.uid).find(d => d.revisit);
+  const inProgress = draft && memoryResume(draft);
+  const memory = memoryReview(p, inProgress);
+  if (p.wrongNow || memory || inProgress) {
+    const review = el("div", { class: "review-queues" });
+    if (p.wrongNow) {
+      const n = p.wrongNow;
+      review.append(el("div", { class: "redo-now" }, [
+        el("span", {}, [el("strong", {}, "Redo my mistakes"),
+          el("small", {}, `All topics · ${n} incorrect or blank`)]),
+        n > 1 ? el("a", { href: "#/practise/mistakes/topics" }, "Choose topics") : null,
+        reviewStart(n, false),
+      ]));
+    }
+    if (inProgress) review.append(inProgress);
+    if (memory) review.append(memory);
+    box.append(review);
+@@ 352 15 48 @@
+  const order = (a, b) => pc(a[2], a[1]) - pc(b[2], b[1]) || b[1] - a[1];
+  const chapters = p.byChapter.filter(r => r[1] >= 3).sort(order);
+  const selected = new Set();
+  const run = el("button", { class: "btn primary", type: "button", disabled: true }, "Practise 5");
+  let preferred = restore?.count ?? null;
+  const count = el("select", { "aria-label": "Number of practice questions" });
+  const coverage = el("div", { class: "coverage", hidden: true });
+  const summary = el("span", { role: "status" });
+  let busy = false;
+  function update() {
+    summary.textContent = !selected.size ? "Select chapters" : `${selected.size} selected`;
+    count.replaceChildren(...practiceLengths(selected.size, preferred || Math.max(5, selected.size)));
+    suggestSize(coverage, count, selected.size);
+    run.disabled = busy || !selected.size;
+    run.textContent = busy ? "Starting…" : "Practise " + count.value;
+  }
+  count.addEventListener("change", () => { preferred = Number(count.value); update(); });
+  run.addEventListener("click", async () => {
+    const ids = [...selected], size = Number(count.value);
+    history.replaceState({ results: { uid: user.uid, ...currentFilters(), queue: "chapters", chapters: ids, count: size } }, "");
+    busy = true;
+    update();
+    try {
+      const scopes = ids.map(chapter => ({ chapter }));
+      await startReviewSet(run, "practice", { scopes, count: size });
+    } catch (e) { if (run.isConnected) toast(practiceStartError(e), "error"); }
+    finally { busy = false; update(); }
+  });
+  function table(rows, title, byChapter = false) {
+    const t = el("table", { class: "grid areas", "aria-label": title + " results" }, [
+      el("thead", {}, el("tr", {}, [title, "Marked", "Correct"].map(h => el("th", { scope: "col" }, h))))]);
+    const body = el("tbody");
+    for (const [key, n, ok] of rows) {
+      const id = String(key), v = pc(ok, n);
+      const label = byChapter ? chName.get(id) || "Ch " + id : id;
+      const selectable = byChapter && (!limit || limit.chapters.has(id));
+      if (selectable && restore?.chapters?.includes(id)) selected.add(id);
+      const check = selectable ? el("input", { type: "checkbox", value: id, checked: selected.has(id), onchange: () => {
+        if (check.checked) selected.add(id); else selected.delete(id);
+        update();
+      } }) : null;
+      body.append(el("tr", {}, [
+        el("th", { scope: "row" }, check ? el("label", {}, [check, label]) : label),
+        el("td", {}, String(n)),
+        el("td", {}, [v + "%", el("meter", { min: 0, max: n, value: ok, "aria-hidden": "true" })]),
+      ]));
+    }
+    t.append(body);
+@@ 368 3 1 @@
+  }
+@@ 372 4 13 @@
+    const chapterTable = chapters.length ? table(chapters, "Chapter", true) : null;
+    const canPractise = chapterTable?.querySelector("input");
+    update();
+    const booksTable = table([...p.byBook].sort(order), "Book");
+    box.append(el("div", { class: "areas2" }, [
+      chapterTable ? el("div", { class: "chapter-progress" }, [
+        el("h3", {}, canPractise ? "Practise by chapter" : "Chapter results"),
+        chapterTable,
+        el("p", { class: "muted small" }, "Chapters with at least 3 marked questions, lowest percentage first."),
+        canPractise ? el("div", { class: "chapter-actions" }, [summary, count, run, coverage]) : null,
+      ]) : null,
+      el("div", {}, [el("h3", {}, "By book"), booksTable]),
+    ]));

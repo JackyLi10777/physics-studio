@@ -1,0 +1,1898 @@
+@@ 1 3 7 @@
+import { el, svg, mount, toast, errMsg, fmtDate, schoolDate, typeset, scrollableTable, optionHeading } from "./ui.js?v=202612302233";
+import { readingForAnswers, revealReading } from "./explain.js?v=202612302233";
+import { embeddedFigures, questionFigureLinks, solutionText } from "./figures.js?v=202612302233";
+import { tourButton } from "./tour.js?v=202612302233";
+import { getQuestions, renderQuestion, sourceLabel, subtopicLabel, chapterShort, chapterName, missingTopics } from "./questions.js?v=202612302233";
+import { attachFeedbackBars, openReports } from "./feedback.js?v=202612302233";
+import { inScope } from "./topics.js?v=202612302233";
+@@ 5 0 4 @@
+import { updateChrome } from "./chrome.js?v=202612302233";
+import { auth, api } from "./fb.js?v=202612302233";
+import { practiceDrafts, quizDraft, saveQuizDraft, reviewFlags, saveReviewFlags } from "./drafts.js?v=202612302233";
+import { inquiryButton, followUp, linkedExperiment, practiceExperiment } from "./inquiry.js?v=202612302233";
+@@ 6 6 342 @@
+function jumpTo(card) {
+  card.focus({ preventScroll: true });
+  card.scrollIntoView?.({ block: "start" });
+}
+
+// Earlier diagrams, equations and replies may finish loading after a direct
+// jump. Hold the question in place only until the reader moves away.
+function resumeQuestion(page, card) {
+  jumpTo(card);
+  if (!window.ResizeObserver) return;
+  const events = new AbortController();
+  const observer = new ResizeObserver(() => {
+    if (!card.isConnected || document.activeElement !== card) stop();
+    else card.scrollIntoView({ block: "start" });
+  });
+  function stop() {
+    observer.disconnect();
+    events.abort();
+  }
+  observer.observe(page);
+  for (const event of ["keydown", "pointerdown", "wheel", "touchmove", "blur"])
+    window.addEventListener(event, stop, { signal: events.signal, passive: true, capture: true });
+}
+
+// The comparison may have narrower columns after the other choices disappear.
+// Keep the same part of the same column in view when switching between them.
+function answerPosition(view) {
+  if (!view?.scrollLeft) return null;
+  if (view.scrollLeft + view.clientWidth >= view.scrollWidth - 1) return { end: true };
+  const cells = [...view.querySelector("tr").cells];
+  const x = (cells[0].getBoundingClientRect().right + view.getBoundingClientRect().right) / 2;
+  const index = cells.findIndex(cell => cell.getBoundingClientRect().right >= x);
+  if (index < 1) return null;
+  const box = cells[index].getBoundingClientRect();
+  return { index, fraction: (x - box.left) / box.width };
+}
+
+function showPosition(view, position) {
+  if (!position) { view.scrollLeft = 0; return; }
+  if (position.end) { view.scrollLeft = view.scrollWidth; return; }
+  const cells = view.querySelector("tr").cells;
+  const box = cells[position.index].getBoundingClientRect();
+  const x = (cells[0].getBoundingClientRect().right + view.getBoundingClientRect().right) / 2;
+  view.scrollLeft += box.left + box.width * position.fraction - x;
+}
+
+function jumpButton(card, i, status, beforeJump) {
+  return el("button", {
+    type: "button", class: "quiz-jump", "aria-label": `Question ${i + 1}, ${status}`,
+    onclick: () => { beforeJump?.(); jumpTo(card); },
+  }, String(i + 1));
+}
+
+// Recheck on review without holding up submission. The receipt uses server time.
+function assignmentDeadline(due, readDue) {
+  if (!due) return null;
+  const time = el("time");
+  const change = el("span", { class: "deadline-update" });
+  let timer;
+  const label = el("span", {}, "Due");
+  const line = el("span", { class: "question-due" }, [
+    el("i", { class: "ti ti-clock", "aria-hidden": "true" }), el("span", {}, [label, " ", time]),
+  ]);
+  const warning = el("strong", { class: "late", hidden: true }, "Past deadline. You can still submit. ");
+  function refresh() {
+    const late = Date.now() > due.getTime();
+    label.textContent = late ? "Overdue ·" : "Due";
+    line.classList.toggle("late", late);
+    warning.hidden = !late;
+  }
+  function render() {
+    time.dateTime = due.toISOString();
+    time.replaceChildren(el("span", {}, schoolDate(due, { dateStyle: "medium" })), " ",
+      el("span", {}, schoolDate(due, { timeStyle: "short" })));
+    refresh();
+    window.clearTimeout(timer);
+    const delay = due.getTime() - Date.now() + 1;
+    if (delay > 0 && delay <= 2147483647) timer = window.setTimeout(refresh, delay);
+  }
+  render();
+  window.addEventListener("hashchange", () => window.clearTimeout(timer), { once: true });
+  async function check(dialog) {
+    change.textContent = "";
+    refresh();
+    const latest = await readDue().catch(() => null);
+    if (!dialog.open || !dialog.isConnected) return;
+    if (!latest) change.textContent = "Couldn’t verify the latest deadline. ";
+    else if (+latest !== +due) {
+      due = latest;
+      render();
+      change.replaceChildren("New deadline ", time.cloneNode(true));
+    }
+  }
+  return { line, warning, change, check };
+}
+
+// A checked answer may also contain solution images. Only flag the paper
+// while the student can still change the choice.
+const missingImage = ".qcard:not(.choice-locked) .diagram-error";
+
+// The sheet shows only the student's choices. A jump returns to that
+// question without posting anything, including for a fully answered assignment.
+function answerSheet(page, { questions, responses, flagged, checked, uncertain, practice, jump, submit, list, deadline }) {
+  const left = questions.length - Object.keys(responses).length;
+  const blank = questions.findIndex(q => !responses[q.id]);
+  const dialog = el("dialog", { class: "answer-sheet", "aria-labelledby": "sheet-heading", "aria-describedby": "sheet-summary sheet-note" });
+  const total = questions.length, compact = total > 6;
+  const symbol = icon => el("i", { class: "ti ti-" + icon, "aria-hidden": "true" });
+  const note = [];
+  if (checked.size) note.push(el("span", {}, [symbol("lock"), " Checked answers are final."]));
+  if (uncertain.size) note.push(el("span", {}, [symbol("clock"), " Reopen to retry the check."]));
+  if (!note.length) note.push("Select a question to return to it.");
+  const grid = el("div", { class: compact ? "sheet-grid" : "sheet-grid short" });
+  questions.forEach((q, i) => {
+    const value = responses[q.id], unsure = flagged.has(q.id);
+    const pending = uncertain.has(q.id), locked = checked.has(q.id);
+    const hint = compact && (!value || unsure)
+      ? openingSentence(list.children[i]) || (practice && (subtopicLabel(q) || q.topic)) : "";
+    grid.append(el("button", {
+      type: "button", class: [!value && "blank", unsure && "unsure"].filter(Boolean).join(" "),
+      "aria-describedby": hint ? "sheet-hint-" + i : null,
+      "aria-label": `Question ${i + 1}, ${value || "unanswered"}${unsure ? ", unsure" : ""}${pending ? ", check pending" : locked ? ", checked and locked" : ""}`,
+      onclick: () => { dialog.close(); jump(i); },
+    }, [
+      el("span", {}, (compact ? "Q" : "Question ") + (i + 1)), el("strong", {}, [locked ? symbol("lock") : pending ? symbol("clock") : null, value || "Blank"]),
+      hint ? el("small", { class: "sheet-preview", id: "sheet-hint-" + i }, hint) : null,
+      unsure ? el("i", { class: "ti ti-flag", "aria-hidden": "true" }) : null,
+    ]));
+  });
+  const images = el("div", { class: "sheet-images", role: "status" });
+  function showMissing(error) {
+    const i = [...list.children].indexOf(error.closest(".qcard"));
+    if (i < 0 || images.querySelector(`[data-question="${i}"]`)) return;
+    if (!images.childElementCount) images.append(el("strong", {}, "Missing image"));
+    else images.firstElementChild.textContent = "Missing images";
+    const next = [...images.children].find(b => Number(b.dataset.question) > i);
+    images.insertBefore(el("button", { class: "linkbtn", type: "button", "data-question": i,
+      "aria-label": `Missing image in question ${i + 1}`, onclick: () => {
+        dialog.close();
+        jump(i);
+        const retry = error.querySelector("button");
+        if (!retry) error.tabIndex = -1;
+        (retry || error).focus({ preventScroll: true });
+        error.scrollIntoView?.({ block: "center" });
+      },
+    }, "Q" + (i + 1)), next || null);
+  }
+  list.querySelectorAll(missingImage).forEach(showMissing);
+  // Downloads may still finish while the sheet is open.
+  const observer = new window.MutationObserver(records => {
+    for (const record of records) for (const node of record.addedNodes) {
+      if (node.matches?.(missingImage)) showMissing(node);
+    }
+  });
+  observer.observe(list, { childList: true, subtree: true });
+  const summary = el("p", { id: "sheet-summary" }, `${total - left} of ${total} answered`);
+  const flag = el("i", { class: "ti ti-flag", "aria-hidden": "true" });
+  const filterable = compact && ((left && left < total) || (flagged.size && flagged.size < total));
+  const filters = el("div", { class: "sheet-filters", role: "group", "aria-label": "Show questions" });
+  if (filterable) {
+    const filter = (state, label) => el("button", {
+      type: "button", "aria-pressed": String(!state), onclick: e => {
+        // Keep the filters and submit controls still when narrowing a long paper.
+        grid.style.height = state ? grid.offsetHeight + "px" : "";
+        grid.classList.toggle("short", !!state);
+        for (const b of filters.children) b.setAttribute("aria-pressed", String(b === e.currentTarget));
+        for (const item of grid.children) item.hidden = !!state && !item.classList.contains(state);
+        grid.scrollTop = 0;
+      },
+    }, label);
+    filters.append(filter("", "All"));
+    if (left) filters.append(filter("blank", left + " blank"));
+    if (flagged.size) filters.append(filter("unsure", [flag, flagged.size + " unsure"]));
+  } else {
+    if (left) summary.append(el("strong", {}, ` · ${left} blank`));
+    if (flagged.size) summary.append(el("span", {}, [flag, ` ${flagged.size} unsure`]));
+  }
+  dialog.append(
+    el("header", {}, [
+      el("div", { class: "sheet-title" }, [
+        el("h2", { id: "sheet-heading", tabindex: -1, autofocus: true }, "Answer sheet"),
+        left ? el("button", { type: "button", class: "linkbtn", "aria-label": "Close answer sheet",
+          onclick: () => dialog.close() }, symbol("x")) : null,
+      ]),
+      summary, images,
+    ]), ...(filterable ? [filters] : []), grid,
+    el("p", { id: "sheet-note", class: "muted", "aria-live": "polite" }, practice ? note
+      : [deadline?.change, deadline?.warning, "You can’t change your answers after submitting."]),
+    el("footer", {}, [
+      el("button", { type: "button", class: left ? "btn primary sheet-back" : "btn sheet-back", onclick: () => {
+        dialog.close();
+        if (left) jump(blank);
+      } }, left ? "Go to question " + (blank + 1) : "Keep working"),
+      el("button", { type: "button", class: left ? "btn sheet-submit" : "btn primary sheet-submit", onclick: () => {
+        if (!dialog.open) return;
+        dialog.close();
+        submit();
+      } }, left ? `Submit with ${left} blank${left === 1 ? "" : "s"}` : "Submit answers"),
+    ]),
+  );
+  page.append(dialog);
+  dialog.addEventListener("close", () => { observer.disconnect(); dialog.remove(); }, { once: true });
+  dialog.showModal();
+  deadline?.check(dialog);
+}
+
+function topicProgress({ scopes, topicStatus }, questions, jump, numbers) {
+  if (!scopes?.length) return null;
+  if (topicStatus?.length !== scopes.length) {
+    const missing = missingTopics(scopes, questions);
+    return missing.length ? { panel: el("span", {}, "Not in this set: " + missing.join(", ")) } : null;
+  }
+  if (scopes.length < 2) return null;
+  const label = s => s.chapter ? chapterShort(s.chapter).replaceAll(" ", "\u00a0") : s.topic || s.subtopic;
+  const title = s => s.chapter && chapterName(s.chapter) ? label(s) + " · " + chapterName(s.chapter) : label(s);
+  const group = state => scopes.filter((_, i) => topicStatus[i] === state);
+  const waiting = group("waiting"), unavailable = group("unavailable");
+  const current = group("current"), earlier = group("previous");
+  const covered = scopes.length - waiting.length - unavailable.length;
+  const summary = current.length === scopes.length ? `${covered} topics` :
+    `${covered} of ${scopes.length} topics included` + (earlier.length ? " across sets" : "");
+  const panel = el("details", { class: covered === scopes.length ? "series-progress series-complete" : "series-progress" },
+    el("summary", {}, summary + (unavailable.length ? ` · ${unavailable.length} unavailable` : "")));
+  // Keep the issued order. A shared question has a single destination and a
+  // review may be missing an earlier question, so keep its original number.
+  const unmatched = new Set(current);
+  const labels = [];
+  questions.forEach((q, i) => {
+    const topics = current.filter(s => inScope(q, s));
+    if (!topics.length) return;
+    topics.forEach(s => unmatched.delete(s));
+    labels[i] = topics.map(title).join(" / ");
+    // Short receipts already have a jump list with individual marks.
+    if (!jump) return;
+    panel.append(el("button", { type: "button", class: "series-question", onclick: () => {
+      panel.open = false;
+      jump(i);
+    } }, [el("strong", {}, "Q" + (numbers?.get(q.id) ?? i + 1)), el("span", {}, labels[i])]));
+  });
+  function line(heading, items) {
+    if (items.length) panel.append(el("div", {}, [el("strong", {}, heading + ": "),
+      items.map(items.length <= 2 ? title : label).join(", ")]));
+  }
+  line("This set", [...unmatched]);
+  line("Still to cover", waiting);
+  line("Earlier sets", earlier);
+  line("No matching questions now", unavailable);
+  return { panel, labels };
+}
+
+// Both Learn and the assignment list keep a matching entry for Back.
+function workOrigin(uid) {
+  return history.state?.fromAssignments === uid && history.state.workList;
+}
+function returnToAssignments(event) {
+  if (!history.state?.fromAssignments || history.state.fromAssignments !== auth.currentUser?.uid ||
+      history.length < 2 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.defaultPrevented) return;
+  event.preventDefault();
+  history.back();
+}
+
+function backToQueue(uid, compact = false) {
+  const { redoPicker, resultsQueue, fromPractise } = history.state || {};
+  if (fromPractise === uid) return el("a", {
+    class: compact ? "x-back" : "btn", href: "#/practise", "aria-label": "Back to Practise",
+  }, compact ? "← Practise" : "Back to Practise");
+  const results = resultsQueue?.uid === uid;
+  if (!results && redoPicker?.uid !== uid) return null;
+  const label = results ? "Results" : "Review";
+  return el("a", {
+    class: compact ? "x-back" : "btn", href: results ? "#/history" : "#/practise/mistakes", "aria-label": "Back to " + label,
+    onclick: e => {
+      if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+      e.preventDefault();
+      location.hash = e.currentTarget.hash;
+      if (results) history.replaceState({ results: resultsQueue }, "");
+      else {
+        const { flagReturn, ...picker } = redoPicker;
+        history.replaceState({ redoPicker: picker, flagReturn }, "");
+      }
+    },
+  }, (compact ? "← " : "Back to ") + label);
+}
+
+function backToOriginal(uid, href, compact = false) {
+  if (!href?.startsWith("#/review/")) return null;
+  const origin = history.state?.retryReturn;
+  return el("a", {
+    class: compact ? "x-back" : "btn", href,
+    onclick: e => {
+      if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.defaultPrevented) return;
+      if (auth.currentUser?.uid !== uid) return;
+      e.preventDefault();
+      location.hash = href;
+      history.replaceState({ ...origin, reviewPosition: { uid, attemptId: href.slice("#/review/".length),
+        ...origin?.reviewPosition, retry: true } }, "");
+    },
+  }, (compact ? "← " : "") + "Back to original result");
+}
+
+function backToQuestion(uid, cls) {
+  const origin = history.state?.fromQuestion;
+  if (origin?.uid !== uid) return null;
+  return el("a", {
+    class: cls + " question-back", href: "#/review/" + origin.attemptId,
+    onclick: e => {
+      if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+      e.preventDefault();
+      if (history.state.resumed || history.length < 2) {
+        // Resume may have come from Learn or Review, not the original result.
+        const list = history.state.continueFrom;
+        location.hash = e.currentTarget.hash;
+        history.replaceState({ ...list, reviewPosition: origin }, "");
+      } else history.back();
+    },
+  }, "Back to question " + origin.number);
+}
+
+function missingNumbers(ids, questions) {
+  const loaded = new Set(questions.map(q => q.id));
+  const missing = ids.flatMap((id, i) => loaded.has(id) ? [] : ["Q" + (i + 1)]);
+  return missing.length > 4 ? missing.length + " questions" : missing.join(", ");
+}
+
+// Keep only lab values per question during this sign-in. An assignment can
+// reuse its receipt ID after a reset, but not its previous experiment.
+const questionLabs = new WeakMap();
+function experimentsFor(user, attemptId, submittedAt) {
+  if (!user || !attemptId) return new Map();
+  let records = questionLabs.get(user);
+  if (!records) questionLabs.set(user, records = new Map());
+  const saved = records.get(attemptId);
+  if (saved && saved.submittedAt === submittedAt) return saved.values;
+  const values = new Map();
+  records.set(attemptId, { submittedAt, values });
+  return values;
+}
+
+/** Run a set of questions. The server still receives only the responses. */
+export async function runQuiz(cfg, opening) {
+  const { uid, saveKey } = cfg;
+  const route = location.hash;
+@@ 13 6 21 @@
+  const current = () => uid && auth.currentUser?.uid === uid && location.hash === route;
+  if (!opening.current()) return;
+  const draft = quizDraft(uid, saveKey);
+  if (!questions.length || questions.length !== cfg.questionIds.length) {
+    const which = missingNumbers(cfg.questionIds, questions);
+    const message = which ? which + " didn’t load." : "This set is empty.";
+    const saved = draft.flagged.length || Object.keys(draft.responses).length;
+    return opening.retry(message + " If this continues, tell your teacher.", cfg.title, saved);
+  }
+  const flagged = new Set(draft.flagged.filter(id => cfg.questionIds.includes(id)));
+  const reading = readingForAnswers(cfg.user);
+  const experiments = cfg.practice && experimentsFor(cfg.user, cfg.attemptId);
+  const checked = new Set();
+  const uncertain = new Set();
+  const responses = {};
+  for (const q of questions) {
+    const locked = cfg.practice && cfg.checkedResponses?.[q.id];
+    if (locked) checked.add(q.id);
+    const value = locked || draft.responses[q.id];
+    if ((q.optionKeys || ["A", "B", "C", "D"]).includes(value)) responses[q.id] = value;
+  }
+@@ 20 4 75 @@
+  const page = el("section", { onclick: revealReading, class: "quiz quiz-active " + (cfg.practice ? "practice-quiz" : "assignment-quiz") });
+  const saveStatus = el("span", { class: "quiz-save", role: "status" });
+  const counter = el("button", { class: "answered", type: "button", "aria-expanded": "false", "aria-controls": "quiz-map" });
+  const nextBlank = el("button", { class: "btn quiz-next", type: "button" });
+  const submitBtn = el("button", { class: "btn", type: "button" }, "Submit answers");
+  const map = el("nav", { id: "quiz-map", "aria-label": "Jump to a question", hidden: true });
+  const retrySave = el("button", { type: "button", class: "linkbtn", onclick: () => {
+    if (!current() || list.inert) return;
+    saveAtResumePoint();
+    if (saveError.hidden) {
+      list.children[active].focus({ preventScroll: true });
+      toast("Draft saved in this tab.");
+    } else toast("Still unable to save. Keep this tab open.", "error");
+  } }, "Retry save");
+  const saveError = el("div", { class: "submit-issue error draft-warning", role: "alert", hidden: true },
+    [el("span", {}, "Draft not saved. Don’t reload or close this tab."), retrySave]);
+  const issue = el("div", { class: "submit-issue", role: "alert", hidden: true });
+  let issueQuestion = null;
+  const bar = el("div", { class: "submitbar" }, [map, saveError, issue, nextBlank, counter, submitBtn]);
+  const list = el("div", { class: "quiz-list" });
+  const switchView = questions.length > 1
+    ? el("button", { class: "quiz-layout", type: "button" }) : null;
+  const singleByDefault = cfg.practice || !!window.matchMedia?.("(max-width:760px)").matches;
+  let guided = draft.allQuestions == null ? singleByDefault : !draft.allQuestions;
+  if (!switchView) guided = !!cfg.practice;
+  const assignmentStep = () => guided && !cfg.practice;
+  const check = cfg.practice && cfg.sessionId ? el("button", { class: "btn primary check-answer", type: "button", onclick: () => checkAnswer(active) }) : null;
+  if (check) bar.insertBefore(check, nextBlank);
+  const previous = el("button", { class: "quiz-prev", type: "button" }, "← Back");
+  const steps = el("div", { class: "quiz-steps", "aria-hidden": "true" });
+  steps.append(...questions.map(() => el("span")));
+  if (switchView) {
+    bar.insertBefore(previous, nextBlank);
+    switchView.addEventListener("click", () => {
+      guided = !guided;
+      goTo(active);
+    });
+    previous.addEventListener("click", () => goTo(active - 1));
+  }
+  const trial = cfg.practice && linkedExperiment(cfg.user, cfg.backHref, questions, cfg.attemptId);
+  const questionBack = backToQuestion(uid, "x-back") || backToOriginal(uid, cfg.backHref, true);
+  if (questionBack) page.append(questionBack);
+  else if (trial) page.append(practiceExperiment(trial));
+  else if (cfg.backHref?.startsWith("#/experiments/")) page.append(el("a", { class: "x-back", href: cfg.backHref }, "← Back to experiment"));
+  else if (cfg.backHref?.startsWith("#/explain/")) page.append(el("a", { class: "x-back", href: cfg.backHref }, "← Back to reading"));
+  const help = tourButton(() => [
+    { target: () => list.children[active].querySelector(".answer-result .inquiry-open"), title: "Test the idea",
+      text: "Change a value and see what happens. Return here when you’re ready." },
+    { target: () => list.children[active].querySelector(".answer-toggle"), title: "Compare with the question",
+      text: "Show or hide the original question while you read the solution." },
+    { target: () => list.children[active].querySelector(".qcard:not(.choice-locked) .optlist, .qcard:not(.choice-locked) .opttable"),
+      title: "Choose your answer", text: cfg.practice ? "You can change it until you check or submit." : "You can change it until you submit." },
+    { target: () => guided ? check : list.children[active].querySelector(".answer-lock button"),
+      title: uncertain.has(questions[active].id) ? "Retry check" : checked.has(questions[active].id) ? "See the solution" : "Check one answer",
+      text: uncertain.has(questions[active].id) ? "Reconnect and retry with the same choice." :
+        checked.has(questions[active].id) ? "Read the solution without submitting the set." :
+        "Checking makes this choice final. You can also check the whole set at the end." },
+    { target: () => list.children[active].querySelector(".quiz-flag"), title: "Not sure?", text: "Flag a question to find it again before submitting." },
+    { target: () => counter.hidden ? submitBtn : counter, title: assignmentStep() ? "Check before submitting" : "Jump to a question",
+      text: assignmentStep() ? "Review your choices and blanks here. You can still go back before submitting." :
+        "See what’s left or return to a question you flagged." },
+  ], "Tour");
+  const deadline = assignmentDeadline(cfg.dueAt, cfg.readDue);
+  page.append(el("div", { class: "question-strip" }, [
+    backToQueue(uid, true) ||
+      el("a", { href: workOrigin(uid) || "#/", class: "question-exit", "aria-label": workOrigin(uid) ? "Back to assignments" : "Back to home", onclick: returnToAssignments }, el("i", { class: "ti ti-x", "aria-hidden": "true" })),
+    cfg.practice ? steps : el("strong", {}, "Assignment"), cfg.practice ? null : switchView, help,
+  ]), el("h1", {}, cfg.allTopics ? "Mixed practice" : cfg.title), el("div", { class: "quiz-status" }, [
+    cfg.requestedCount > questions.length ? el("span", {},
+      `${questions.length} of ${cfg.requestedCount} questions available`) : null,
+    topicProgress(cfg, questions, goTo)?.panel,
+    deadline?.line, cfg.practice && switchView, saveStatus,
+  ]));
+  if (!cfg.practice) page.append(el("progress", { max: questions.length, value: 0, "aria-label": "Questions answered" }));
+  page.append(list, bar, constantsPullout(page));
+@@ 25 10 143 @@
+  // Follow the student's route through the set, wrapping to earlier gaps.
+  function blankAfter(index) {
+    for (let step = 1; step <= questions.length; step++) {
+      const i = (index + step) % questions.length;
+      if (!responses[questions[i].id]) return i;
+    }
+    return -1;
+  }
+  let resume = questions.findIndex(q => draft.resumeId === q.id);
+  const hasDraft = Object.keys(responses).length || flagged.size;
+  if (resume < 0 && hasDraft) resume = blankAfter(-1);
+  let active = Math.max(0, resume);
+  let resumeAt = active;
+  let next = blankAfter(active);
+  function showStep() {
+    page.classList.toggle("quiz-guided", guided);
+    if (switchView) switchView.textContent = guided ? (cfg.practice ? "All questions" : "Full paper") : "One at a time";
+    previous.disabled = active === 0;
+    previous.setAttribute("aria-label", active ? "Back to question " + active : "Previous question");
+    questions.forEach((q, i) => {
+      list.children[i].hidden = guided && active !== i;
+      steps.children[i].className = (responses[q.id] ? "done " : "") + (i === active ? "here" : "");
+    });
+    // Keep the primary action on the right and in the same tab order.
+    if (guided && nextBlank.nextSibling === counter) counter.after(nextBlank);
+    if (!guided && counter.nextSibling === nextBlank) counter.before(nextBlank);
+  }
+  function showActions(locked) {
+    if (check) {
+      const id = questions[active].id;
+      check.hidden = !guided || locked || !!list.children[active].querySelector(".answer-result");
+      check.disabled = !responses[id];
+      check.textContent = checked.has(id) ? "View answer" : uncertain.has(id) ? "Retry check" :
+        responses[id] ? "Check & lock " + responses[id] : "Check answer";
+      check.title = checked.has(id) ? "View the solution" : uncertain.has(id) ? "Retry with the same choice" :
+        "Checking saves your final choice for this question.";
+    }
+    counter.hidden = assignmentStep() && active === questions.length - 1;
+    if (assignmentStep()) {
+      nextBlank.hidden = locked || active === questions.length - 1;
+      nextBlank.classList.add("primary");
+      submitBtn.hidden = !nextBlank.hidden;
+      if (!locked) submitBtn.textContent = "Review answers";
+      return;
+    }
+    nextBlank.hidden = next < 0 || questions.length === 1 || (guided && (locked || next === active));
+    submitBtn.hidden = guided && !nextBlank.hidden;
+    if (!locked) submitBtn.textContent = guided && next === active ? "Review set" : "Submit answers";
+    nextBlank.classList.toggle("primary", !locked && !nextBlank.hidden && Object.keys(responses).length > 0);
+  }
+  function update(saved = true) {
+    const count = Object.keys(responses).length;
+    showStep();
+    if (!cfg.practice) page.querySelector("progress").value = count;
+    saveError.hidden = saved;
+    const finalChoice = guided && (checked.has(questions[active].id) || uncertain.has(questions[active].id));
+    saveStatus.textContent = saved && !finalChoice && (count || flagged.size) ? "Draft saved in this tab" : "";
+    const progress = `${count} of ${questions.length} answered`;
+    const status = uncertain.size ? `${uncertain.size} pending` : flagged.size ? `${flagged.size} unsure` : count === questions.length ? "All answered" : `${questions.length - count} left`;
+    counter.replaceChildren(el("span", {}, [String(count), el("span", { class: "answer-total" }, " of " + questions.length), " answered"]), el("small", {}, status));
+    if (assignmentStep()) {
+      counter.firstElementChild.textContent = "All questions";
+      counter.removeAttribute("aria-controls");
+      counter.removeAttribute("aria-expanded");
+      counter.setAttribute("aria-haspopup", "dialog");
+    } else {
+      counter.setAttribute("aria-controls", map.id);
+      counter.setAttribute("aria-expanded", String(!map.hidden));
+      counter.removeAttribute("aria-haspopup");
+    }
+    counter.setAttribute("aria-label", progress + ", " + status + (assignmentStep() ? ". All questions" : ". Jump to a question"));
+    submitBtn.classList.toggle("primary", assignmentStep() || count === questions.length);
+    showActions(false);
+    if (!nextBlank.hidden) {
+      const action = assignmentStep() ? "Next" : guided ? (responses[questions[active].id] ? "Next question" : "Skip") : "Next blank";
+      nextBlank.setAttribute("aria-label", `${action}, go to question ${(assignmentStep() ? active + 1 : next) + 1}`);
+      if (guided && !assignmentStep() && next !== active + 1) {
+        nextBlank.textContent = (responses[questions[active].id] ? "Next: Q" : "Skip to Q") + (next + 1) + " →";
+      } else if (guided) nextBlank.textContent = action + " →";
+      else nextBlank.replaceChildren(el("span", {}, action), el("strong", {}, `Q${next + 1} →`));
+    }
+    bar.style.setProperty("--answered", `${100 * count / questions.length}%`);
+    if (!map.hidden) drawMap();
+  }
+
+  // Only self-practice shows the syllabus. Keep the compact number grid
+  // when every question would carry the same chapter label.
+  const chapterMix = cfg.scopes?.length && cfg.scopes.every(s => s.chapter)
+    ? new Set(cfg.scopes.map(s => s.chapter)) : null;
+  const jumpChapters = questions.map(q => chapterMix ? q.chapters?.filter(c => chapterMix.has(c)) : q.chapters);
+  const showChapters = cfg.practice && new Set(jumpChapters.map(tags => tags?.join(","))).size > 1;
+  function drawMap() {
+    map.replaceChildren();
+    const rows = new Map();
+    questions.forEach((q, i) => {
+      const id = q.id;
+      const label = uncertain.has(id) ? "Check pending" : !responses[id] ? "Unanswered" :
+        checked.has(id) ? "Checked" : flagged.has(id) ? "Unsure" : "Answered";
+      if (!rows.has(label)) rows.set(label, el("div", { class: "quiz-jumps" }, el("strong", {}, label)));
+      const marked = flagged.has(id) && label !== "Unsure";
+      const jump = jumpButton(list.children[i], i, marked ? label + ", unsure" : label, () => {
+        toggleMap(false);
+        remember(i);
+      });
+      if (marked) jump.append(el("i", { class: "ti ti-flag", "aria-hidden": "true" }));
+      if (guided && active === i) jump.setAttribute("aria-current", "step");
+      if (showChapters && jumpChapters[i]?.length) {
+        const chapter = el("small", { id: "jump-chapter-" + i }, jumpChapters[i].map(chapterShort).join(", "));
+        jump.setAttribute("aria-describedby", chapter.id);
+        jump.title = subtopicLabel(q) || q.topic || chapter.textContent;
+        jump.replaceChildren(el("span", {}, [...jump.childNodes]), chapter);
+      }
+      rows.get(label).append(jump);
+    });
+    for (const label of ["Check pending", "Unanswered", "Unsure", "Answered", "Checked"]) {
+      if (rows.has(label)) map.append(rows.get(label));
+    }
+    if (submitBtn.hidden) map.append(el("button", {
+      class: "btn", type: "button", onclick: openSheet,
+    }, "Finish early…"));
+  }
+  function toggleMap(open) {
+    if (!assignmentStep()) counter.setAttribute("aria-expanded", String(open));
+    map.hidden = !open;
+    if (open) {
+      drawMap();
+      const target = map.querySelector('[aria-current="step"]') || map.querySelector("button");
+      target?.focus({ preventScroll: true });
+      // Scroll the list alone so dismissing it leaves the paper where it was.
+      map.scrollTop = 0;
+      if (target && map.scrollHeight > map.clientHeight) {
+        const row = target.getBoundingClientRect();
+        const panel = map.getBoundingClientRect();
+        if (row.bottom > panel.bottom - 4) map.scrollTop = row.top - panel.top - (panel.height - row.height) / 2;
+      }
+    }
+  }
+  counter.addEventListener("click", () => assignmentStep() ? openSheet() : toggleMap(map.hidden));
+  bar.addEventListener("keydown", e => {
+    if (e.key === "Escape" && !map.hidden) {
+      toggleMap(false);
+      counter.focus();
+    }
+@@ 36 2 1 @@
+  page.addEventListener("click", e => { if (!bar.contains(e.target) && !map.hidden) toggleMap(false); });
+@@ 39 3 296 @@
+  function remember(i, answered = false) {
+    if (submitBtn.disabled || list.inert || !current()) return;
+    if (issueQuestion !== null && issueQuestion !== i) issue.hidden = true;
+    active = i;
+    next = blankAfter(i);
+    resumeAt = answered && next >= 0 ? next : i;
+    saveAtResumePoint();
+  }
+  function saveAtResumePoint(untouched) {
+    const set = { practice: cfg.practice, untouched, title: cfg.title, questionIds: cfg.questionIds, allQuestions: !guided,
+      origin: cfg.origin, review: cfg.review, revisit: cfg.next?.revisit, mixFrom: cfg.mixFrom || draft.mixFrom };
+    update(saveQuizDraft(uid, saveKey, responses, flagged, set, questions[resumeAt].id));
+  }
+  function goTo(i) {
+    if (i < 0 || list.inert || !current()) return;
+    toggleMap(false);
+    remember(i);
+    jumpTo(list.children[i]);
+  }
+  nextBlank.addEventListener("click", () => goTo(assignmentStep() ? active + 1 : next));
+  // Native focus scrolling stops at the viewport edge, behind the sticky
+  // controls. Move just enough to reveal the focused item, even if the bar wraps.
+  list.addEventListener("focusin", ({ target }) => {
+    if (target.matches(".qcard") || target.closest("dialog") || !target.matches(":focus-visible")) return;
+    window.requestAnimationFrame(() => {
+      if (document.activeElement !== target) return;
+      const rect = target.getBoundingClientRect();
+      const offset = Math.min(rect.top - 8, rect.bottom + 8 - bar.getBoundingClientRect().top);
+      if (offset > 0) window.scrollBy({ top: offset, behavior: "instant" });
+    });
+  });
+  // Arrow keys move focus only. Enter and Space still make the choice.
+  list.addEventListener("keydown", e => {
+    if (e.defaultPrevented) return;
+    if (e.key === " " || e.key === "Enter") {
+      // MathJax has its own keyboard focus. Don't activate a surrounding
+      // answer button or row while the reader is inspecting a formula.
+      if (e.target.closest(".opt mjx-container")) e.preventDefault();
+      else if (e.target.matches("tr.opt")) { e.preventDefault(); e.target.click(); }
+      return;
+    }
+    if (e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
+    const step = e.key === "ArrowDown" ? 1 : e.key === "ArrowUp" ? -1 : 0;
+    if (!step || !e.target.matches(".opt, .qcard")) return;
+    const card = e.target.closest(".qcard");
+    const options = [...card.querySelectorAll(".opt")];
+    const option = options[options.indexOf(e.target) + step];
+    if (option) {
+      e.preventDefault();
+      option.focus();
+    } else {
+      const adjacent = step > 0 ? card.nextElementSibling : card.previousElementSibling;
+      if (adjacent) {
+        e.preventDefault();
+        goTo([...list.children].indexOf(adjacent));
+      }
+    }
+  });
+  questions.forEach((q, i) => {
+    const card = renderQuestion(q, {
+      number: i + 1, selected: responses[q.id], showSource: cfg.showSource !== false,
+      showChapter: cfg.allTopics || cfg.scopes?.length > 1,
+      onSelect: choose,
+    });
+    card.tabIndex = -1;
+    const number = `Question ${i + 1} of ${questions.length}`;
+    card.setAttribute("aria-label", number);
+    card.querySelector(".qnum").textContent = cfg.practice ? `Q${i + 1} / ${questions.length}` : number;
+    if (cfg.practice) {
+      const source = card.querySelector(".qsrc");
+      if (source) {
+        const details = el("details", { class: "question-source" }, [
+          el("summary", {}, subtopicLabel(q) || q.topic || number), source,
+        ]);
+        card.querySelector(".qhead").append(details);
+      }
+    }
+    const options = card.querySelectorAll(".opt");
+    const clear = el("button", { type: "button", class: "linkbtn clear-choice", hidden: !responses[q.id],
+      "aria-label": "Clear choice for question " + (i + 1), onclick: () => choose(null),
+    }, "Clear choice");
+    function choose(key) {
+      if (submitBtn.disabled || list.inert || checked.has(q.id) || uncertain.has(q.id) || !current()) return;
+      if (key) responses[q.id] = key;
+      else {
+        card.querySelector(".opt.selected")?.focus();
+        delete responses[q.id];
+      }
+      // Keep the original controls, diagrams and typeset maths in place.
+      clear.hidden = !key;
+      for (const opt of options) {
+        const selected = opt.querySelector(".optkey").textContent === key;
+        opt.classList.toggle("selected", selected);
+        opt.setAttribute("aria-pressed", String(selected));
+      }
+      remember(i, !!key);
+    }
+    card.append(clear);
+    for (const opt of options) {
+      opt.setAttribute("aria-pressed", String(opt.classList.contains("selected")));
+      if (opt.tagName === "TR") opt.setAttribute("role", "button");
+    }
+    const flag = el("button", {
+      type: "button", class: "quiz-flag", "aria-pressed": String(flagged.has(q.id)),
+      "aria-label": `Unsure about question ${i + 1}`,
+      onclick: () => {
+        if (submitBtn.disabled || !current()) return;
+        if (flagged.has(q.id)) flagged.delete(q.id); else flagged.add(q.id);
+        flag.setAttribute("aria-pressed", String(flagged.has(q.id)));
+        remember(i);
+      },
+    }, [el("i", { class: "ti ti-flag", "aria-hidden": "true" }), "Unsure"]);
+    card.querySelector(".qhead").append(flag);
+    list.append(card);
+    if (checked.has(q.id)) lockChoice(i, responses[q.id]);
+  });
+  if (cfg.practice && !hasDraft && !draft.resumeId) saveAtResumePoint(true);
+  else update(!draft.temporary);
+
+  function lockChoice(i, choice, answer, pending = false) {
+    const card = list.children[i];
+    card.classList.add("choice-locked");
+    card.querySelector(".clear-choice")?.remove();
+    let status = card.querySelector(".answer-lock");
+    if (!status) {
+      status = el("span", { class: "answer-lock" });
+      card.querySelector(".qhead").append(status);
+    }
+    status.textContent = pending ? "Check pending" : "Checked";
+    if (!answer) {
+      const label = pending ? "Retry check" : "View answer";
+      status.append(el("button", { type: "button", class: "linkbtn",
+        "aria-label": label + " for question " + (i + 1), onclick: () => checkAnswer(i) }, label));
+    }
+    for (const option of card.querySelectorAll(".opt")) {
+      const key = option.querySelector(".optkey").textContent;
+      option.classList.toggle("selected", key === choice);
+      option.setAttribute("aria-pressed", String(key === choice));
+      option.setAttribute("aria-disabled", "true");
+      if (option.tagName === "BUTTON") option.disabled = true;
+      else option.tabIndex = -1;
+      if (answer) {
+        option.classList.toggle("right", key === answer);
+        option.classList.toggle("wrong", key !== answer && key === choice);
+      }
+    }
+  }
+
+  function showAnswer(card, q, result, number) {
+    const { response, answer, correct, solution } = result;
+    const choices = correct ? [response] : [response, answer];
+    const table = q.optionsType === "table" && q.optionsHtml?.rows;
+    const rows = choices.map(key => {
+      const right = key === answer;
+      const label = correct ? "Correct" : right ? "Answer" : "Your choice";
+      const icon = el("i", { class: "ti " + (right ? "ti-check" : "ti-x"), "aria-hidden": "true" });
+      const title = "Option " + key + " diagram";
+      if (table) {
+        return embeddedFigures(el("tr", {}, [
+          el("th", { scope: "row" }, [label, el("span", {}, [icon, key])]),
+          ...(table[key] || []).map(html => el("td", { html })),
+        ]), title);
+      }
+      const value = embeddedFigures(el("div", { html: q.optionsHtml?.[key] || "" }), title);
+      const picture = value.querySelector(".diagram-open, .diagram-error");
+      return el("div", { class: "answer-line" + (picture ? " answer-picture" : "") }, [
+        icon, el("strong", {}, label + " · " + key), value,
+      ]);
+    });
+    const corner = table && el("th", {}, "Option");
+    const comparison = table ? scrollableTable(el("div", {
+      class: "answer-comparison", role: "region", "aria-label": "Answer comparison",
+    }, el("table", {}, [
+      embeddedFigures(el("thead", {}, el("tr", {}, [corner,
+        ...(q.optionsHtml.headers || []).map(optionHeading)])), "Column diagram"),
+      el("tbody", {}, rows),
+    ])), corner) : el("div", { class: "answer-choices" }, rows);
+    const body = solutionText(solution);
+    // Reuse the locked question, including its typeset maths and diagram controls.
+    const options = table && card.querySelector(":scope > table.opttable");
+    const position = answerPosition(options);
+    const toggle = el("summary", { class: "answer-toggle" }, "Original question");
+    const paper = card.querySelector(".question-source .paper-ref");
+    if (paper) toggle.append(" ", el("small", {}, paper.textContent));
+    const original = el("details", { ontoggle: e => {
+      if (!e.currentTarget.open) return;
+      if (options) showPosition(options, comparison.scrollWidth > comparison.clientWidth ? answerPosition(comparison) : position);
+      toggle.scrollIntoView?.({ block: "nearest" });
+    } }, [toggle, ...card.querySelectorAll(":scope > :not(.qhead)")]);
+    const resultBox = el("div", { class: "answer-result", tabindex: -1 }, [
+      el("div", { class: "answer-banner" }, [
+        el("h2", {}, correct ? "That’s right!" : "Let’s look again"),
+        el("span", { class: "physics-guide", "aria-hidden": "true" }),
+      ]),
+      comparison, original,
+      body
+        ? el("section", { class: "given-solution" }, [questionFigureLinks(original, number), el("h3", {}, "Solution"), body])
+        : el("p", { class: "muted" }, "No worked solution yet. You can ask your teacher after submitting this set."),
+      inquiryButton(q, { inPractice: true, trial, experiments }),
+      reading(q, { number, back: () => jumpTo(card) }),
+    ]);
+    card.append(resultBox);
+    typeset(resultBox).then(() => {
+      if (position && !comparison.scrollLeft && comparison.isConnected) showPosition(comparison, position);
+    });
+  }
+
+  async function checkAnswer(i) {
+    const q = questions[i], card = list.children[i];
+    if (!responses[q.id] || submitBtn.disabled || !current()) return;
+    if (!guided && !checked.has(q.id) && !uncertain.has(q.id)) return;
+    active = i;
+    toggleMap(false);
+    issue.hidden = true;
+    list.inert = retrySave.disabled = check.disabled = submitBtn.disabled = counter.disabled = previous.disabled = nextBlank.disabled = true;
+    if (switchView) switchView.disabled = true;
+    const trigger = guided ? check : card.querySelector(".answer-lock button");
+    const label = trigger.textContent;
+    trigger.textContent = "Checking…";
+    try {
+      const args = { sessionId: cfg.sessionId, qid: q.id };
+      if (!checked.has(q.id)) args.response = responses[q.id];
+      const result = await api.checkAnswer(args);
+      if (!page.isConnected || !current()) return;
+      // Another tab may already have committed a different choice.
+      responses[q.id] = result.response;
+      checked.add(q.id);
+      uncertain.delete(q.id);
+      showAnswer(card, q, result, i + 1);
+      lockChoice(i, result.response, result.answer);
+    } catch (e) {
+      if (!page.isConnected || !current()) return;
+      if (!checked.has(q.id) && (e instanceof TypeError || ["unavailable", "deadline-exceeded", "internal", "unknown"].includes(errorCode(e)))) {
+        // The server may have accepted the choice before the connection failed.
+        uncertain.add(q.id);
+        lockChoice(i, responses[q.id], null, true);
+        issue.textContent = `Question ${i + 1}: reconnect and retry the check.`;
+      } else describeIssue(e);
+      issueQuestion = i;
+      issue.hidden = false;
+    } finally {
+      if (page.isConnected && current()) {
+        submitBtn.disabled = false;
+        setLocked(false);
+        remember(active);
+        if (card.querySelector(".answer-result")) jumpTo(card);
+        else {
+          if (!guided) trigger.textContent = label;
+          (guided ? check : card.querySelector(".answer-lock button")).focus();
+        }
+      }
+    }
+  }
+
+  function describeIssue(e) {
+    issue.textContent = errMsg(e);
+    if (cfg.practice && errorCode(e) === "failed-precondition") {
+      issue.append(" ", el("a", { href: "#/practise" }, "Choose another set →"));
+    }
+  }
+
+  // A lost response can follow a committed write. Look up the one expected
+  // receipt, and never repeat a submission just to discover what happened.
+  const errorCode = e => String(e?.code || "").replace(/^functions\//, "");
+  function finish(result, recovered = false) {
+    if (auth.currentUser?.uid !== uid) return;
+    const saved = result.responses || responses;
+    const changes = questions.flatMap((q, i) =>
+      (saved[q.id] || "") !== (responses[q.id] || "") ? [`Q${i + 1} (${saved[q.id] || "blank"})`] : []);
+    // A fresh practice submission honours choices checked in another tab.
+    // A receipt fetched later could belong to a different submission.
+    const keepFlags = !recovered || !changes.length;
+    let note;
+    if (changes.length) {
+      if (recovered) note = "Your saved answers differ from this tab. The answers below were used for marking.";
+      else note = changes.length <= 3 ? "We used your checked " + (changes.length === 1 ? "choice" : "choices") + " for " + changes.join(", ") + "."
+        : `Your score uses ${changes.length} previously checked choices in place of the ones in this tab.`;
+    }
+    saveQuizDraft(uid, saveKey, {}, new Set());
+    if (keepFlags) saveReviewFlags(uid, result.attemptId, result, flagged);
+    cfg.submitted?.();
+    if (page.isConnected && current()) {
+      // A confirmed receipt replaces the quiz. Keep the origin and any mixed
+      // draw summary so Back and reload do not reopen the answer form.
+      const state = { ...history.state };
+      if (cfg.scopes?.length > 1 && cfg.topicStatus?.length === cfg.scopes.length)
+        state.mix = { uid, attemptId: result.attemptId, scopes: cfg.scopes, topicStatus: cfg.topicStatus };
+      history.replaceState(state, "", "#/review/" + result.attemptId);
+      updateChrome();
+      showReview({ uid, user: cfg.user, title: result.title || cfg.title, questions, responses: saved, result,
+        justSubmitted: true, flagged: keepFlags ? flagged : undefined, backHref: cfg.backHref, note,
+        next: cfg.next, student: cfg.student });
+    }
+  }
+  let checking = false;
+  async function checkReceipt() {
+@@ 43 1 45 @@
+    issue.hidden = true;
+    submitBtn.textContent = "Checking…";
+    let receipt;
+    try { receipt = await api.getReview({ attemptId: cfg.attemptId }); }
+    catch (e) {
+      if (!page.isConnected || !current()) return;
+      checking = errorCode(e) !== "not-found";
+      submitBtn.disabled = false;
+      submitBtn.textContent = checking ? "Check submission" : "Submit answers";
+      setLocked(checking);
+      submitBtn.classList.toggle("primary", checking || next < 0);
+      issue.textContent = checking ? "Couldn’t confirm submission. Check again when connected."
+        : "No submission found. Check your answers and submit when ready.";
+      issue.hidden = false;
+      return;
+    }
+    finish(receipt, true);
+  }
+  submitBtn.addEventListener("click", openSheet);
+  function openSheet() {
+    if (submitBtn.disabled || !current()) return;
+    if (checking) return checkReceipt();
+    toggleMap(false);
+    if (cfg.practice && !flagged.size && Object.keys(responses).length === questions.length && !list.querySelector(missingImage)) return submit();
+    // Touch browsers may leave focus on the page rather than on the opener.
+    (submitBtn.hidden ? counter : submitBtn).focus({ preventScroll: true });
+    answerSheet(page, { questions, responses, flagged, checked, uncertain, practice: cfg.practice, submit, list, deadline,
+      jump: goTo });
+  }
+  function setLocked(locked) {
+    list.inert = retrySave.disabled = nextBlank.disabled = counter.disabled = locked;
+    if (switchView) {
+      switchView.disabled = locked;
+      previous.disabled = locked || active === 0;
+    }
+    showActions(locked);
+  }
+  async function submit() {
+    if (submitBtn.disabled || !page.isConnected || !current()) return;
+    submitBtn.disabled = true;
+    issue.hidden = true;
+    issueQuestion = null;
+    submitBtn.textContent = "Submitting…";
+    setLocked(true);
+    let result;
+@@ 45 3 1 @@
+      result = await cfg.submit({ ...responses });
+@@ 49 1 6 @@
+      if (!current()) return;
+      if (["unavailable", "deadline-exceeded", "internal", "unknown", "already-exists"].includes(errorCode(e)) || e instanceof TypeError) {
+        return checkReceipt();
+      }
+      describeIssue(e);
+      issue.hidden = false;
+@@ 52 0 2 @@
+      setLocked(false);
+      return;
+@@ 53 0 23 @@
+    finish(result);
+  }
+  mount(page);
+  if (resume >= 0) {
+    const card = list.children[resume];
+    card.querySelector(".qnum").append(el("small", { class: "quiz-resumed" }, "Resumed"));
+    resumeQuestion(page, card);
+  }
+}
+
+// Let students jump to the physics they need to revisit without paging
+// through correct answers. Use the original numbering even in a filtered set.
+// Repeated topic names don't help a student find a particular question.
+// Use an opening sentence or paper reference without flattening maths.
+function reviewLabels(entries) {
+  const seen = new Set(), repeated = new Set();
+  for (const { label } of entries) {
+    if (seen.has(label)) repeated.add(label);
+    seen.add(label);
+  }
+  return entries.map(({ label, card, source }) => {
+    if (label && !repeated.has(label)) return label;
+    return openingSentence(card) || source;
+@@ 54 1 381 @@
+}
+
+function openingSentence(card) {
+  const stem = card.querySelector(".qtext");
+  const lead = stem.querySelector(":scope > p:first-child") || stem;
+  if (lead.querySelector("math, mjx-container, sup, sub, img, table, svg")) return "";
+  const text = lead.textContent.trim().replace(/\s+/g, " ");
+  const phrase = text.match(/^.+?[.!?](?=\s|$)/)?.[0] || text;
+  return /[$\\]/.test(phrase) ? "" : phrase;
+}
+
+function reviewTopics(entries) {
+  const labels = reviewLabels(entries);
+  const list = el("nav", { class: "review-topics", "aria-label": "Mistakes to review" });
+  const more = entries.length > 3 && el("details", {}, el("summary", {}, `${entries.length - 3} more`));
+  entries.forEach(({ card, number, blank }, i) => {
+    const link = el("button", { type: "button", onclick: () => jumpTo(card) }, [
+      el("strong", {}, "Q" + number),
+      el("span", { class: "answer-preview" }, labels[i]),
+      blank ? el("small", {}, "Blank") : null,
+      el("span", { "aria-hidden": "true" }, "→"),
+    ]);
+    (i < 3 ? list : more).append(link);
+  });
+  if (more) list.append(more);
+  return list;
+}
+
+// Use one main topic per question so a shared question only counts once.
+function byTopic(marked) {
+  const groups = new Map();
+  for (const item of marked) {
+    const topic = item.topic || "Other questions";
+    if (!groups.has(topic)) groups.set(topic, []);
+    groups.get(topic).push(item);
+  }
+  return groups;
+}
+
+function chooseMistakes(page, attemptId, corrections, flagged, run, drafts, selection) {
+  const dialog = el("dialog", { class: "selected-preview topic-results retry-picker", "aria-label": "Choose mistakes to redo" });
+  const body = el("div", { class: "selected-body" });
+  const title = el("h2", {}, "Choose mistakes to redo");
+  const status = el("div", { role: "status" });
+  const active = () => dialog.open && dialog.isConnected;
+  dialog.append(el("header", {}, [title,
+    el("button", { type: "button", class: "linkbtn", onclick: () => dialog.close() }, "Close")]), body, status);
+  dialog.addEventListener("close", () => {
+    dialog.remove();
+    page.querySelector(".retry-open")?.focus({ preventScroll: true });
+  }, { once: true });
+  page.append(dialog);
+  dialog.showModal();
+  async function load() {
+    status.textContent = "Checking mistakes…";
+    let preview;
+    try {
+      preview = await api.startMistakes({ preview: true, fromAttempt: attemptId });
+    } catch (error) {
+      if (!active()) return;
+      if (/not-found$/.test(error?.code)) {
+        status.textContent = "This result is no longer available to redo.";
+        return;
+      }
+      if (/permission-denied$|unauthenticated$|resource-exhausted$/.test(error?.code)) {
+        status.textContent = errMsg(error);
+        return;
+      }
+      const retry = el("button", { type: "button", class: "btn", onclick: async () => {
+        await load();
+        if (active() && !dialog.querySelector("button:focus, input:focus"))
+          (body.querySelector("input:enabled") || status.querySelector("button") || dialog.querySelector("header button")).focus();
+      } }, "Try again");
+      status.replaceChildren("Couldn’t check your mistakes.", retry);
+      return;
+    }
+    if (!active()) return;
+    if (!preview.retryIds) {
+      status.textContent = "Individual questions are unavailable. Use ‘Redo mistakes in this set’ below.";
+      return;
+    }
+    const ids = new Set(preview.retryIds);
+    const available = corrections.filter(item => ids.has(item.id));
+    if (!available.length) {
+      status.textContent = "No mistakes available to redo from this set now.";
+      return;
+    }
+    showChoices(available);
+  }
+  load();
+
+  function showChoices(available) {
+    if (available.length > 20) title.textContent = "Choose up to 20 mistakes";
+    const toggle = el("button", { type: "button", class: "linkbtn" });
+    const start = el("button", { type: "button", class: "btn primary" });
+    const choices = new Map();
+    const latest = drafts.find(d => d.retryIds.every(id => available.some(item => item.id === id)));
+    const initial = selection.ids ?? latest?.retryIds;
+    const groups = byTopic(available);
+    for (const [topic, items] of groups) {
+      const heading = el("h3", {}, topic);
+      const row = el("section", {}, heading);
+      if (groups.size > 1 && items.length > 1 && items.length <= 20) {
+        const all = el("input", { type: "checkbox", "aria-label": "All mistakes in " + topic,
+          onchange: () => {
+            for (const input of row.querySelectorAll(".retry-item input")) input.checked = all.checked;
+          } });
+        heading.replaceChildren(el("label", { class: "retry-topic" }, [all, topic]));
+      }
+      for (const { id, number, blank } of items) {
+        const input = el("input", { type: "checkbox", checked: initial ? initial.includes(id) : available.length <= 20 });
+        choices.set(id, input);
+        row.append(el("label", { class: "retry-item" }, [input, el("strong", {}, "Q" + number),
+          flagged.has(id) && el("span", { class: "topic-unsure" }, "Unsure"), blank ? "Blank" : "Incorrect"]));
+      }
+      body.append(row);
+    }
+    const quick = el("div", { class: "retry-quick", role: "group", "aria-label": "Select only" });
+    function quickChoices() {
+      const eligible = available.filter(item => choices.has(item.id));
+      quick.replaceChildren(el("span", {}, "Select only"));
+      for (const [label, matches] of [
+        ["incorrect", item => !item.blank], ["blank", item => item.blank], ["unsure", item => flagged.has(item.id)],
+      ]) {
+        const ids = new Set(eligible.filter(matches).map(item => item.id));
+        if (!ids.size || ids.size === eligible.length || ids.size > 20) continue;
+        const text = ids.size + " " + label;
+        quick.append(el("button", { class: "linkbtn", type: "button", "aria-label": "Select only " + text,
+          onclick: () => {
+            for (const [id, input] of choices) input.checked = ids.has(id);
+            update();
+          } }, text));
+      }
+      quick.hidden = quick.childElementCount === 1;
+    }
+    body.prepend(quick);
+    quickChoices();
+    const selected = () => [...choices].filter(([, input]) => input.checked).map(([id]) => id);
+    const matching = ids => drafts.find(d => d.retryIds.length === ids.length && d.retryIds.every(id => ids.includes(id)));
+    const fresh = el("button", { type: "button", class: "linkbtn", onclick: () => begin(true) }, "Start new");
+    function update() {
+      const ids = selected(), n = ids.length, draft = matching(ids);
+      selection.ids = ids;
+      status.hidden = !draft;
+      if (draft) status.replaceChildren(`${draft.count} of ${draft.total} answered`, fresh);
+      start.disabled = !n;
+      start.textContent = draft ? "Resume" : n ? `Redo ${n} question${n === 1 ? "" : "s"}` : "Redo";
+      toggle.textContent = n ? "Clear all" : "Select all";
+      toggle.hidden = !n && choices.size > 20;
+      for (const input of choices.values()) input.disabled = !input.checked && n >= 20;
+      for (const all of body.querySelectorAll(".retry-topic input")) {
+        const inputs = all.closest("section").querySelectorAll(".retry-item input");
+        const left = [...inputs].filter(input => !input.checked).length;
+        all.checked = left === 0;
+        all.indeterminate = left > 0 && left < inputs.length;
+        all.disabled = n + left > 20;
+      }
+    }
+    body.addEventListener("change", update);
+    toggle.onclick = () => {
+      const all = !selected().length;
+      for (const input of choices.values()) input.checked = all;
+      update();
+    };
+    start.onclick = () => begin(false);
+    async function begin(newSet) {
+      start.disabled = toggle.disabled = body.inert = true;
+      start.textContent = "Checking…";
+      status.hidden = true;
+      const ids = selected();
+      const resume = !newSet && matching(ids);
+      let unavailable = [], message;
+      try {
+        if (resume) {
+          const current = await api.startMistakes({ preview: true, fromAttempt: attemptId });
+          if (!active()) return;
+          unavailable = ids.filter(id => !current.retryIds.includes(id));
+        }
+        if (!resume || !unavailable.length) return await run(ids, active, resume?.id);
+        message = "Some questions are no longer available to redo.";
+      } catch (e) {
+        if (!active()) return;
+        if (/not-found$/.test(e?.code)) unavailable = ids;
+        message = unavailable.length ? "The selected questions are no longer available to redo."
+          : /unavailable$|deadline-exceeded$/.test(e?.code) ? "Couldn’t connect. Your selection is still here." : errMsg(e);
+      }
+      toggle.disabled = body.inert = false;
+      for (const id of unavailable) {
+        const row = choices.get(id).closest("section");
+        choices.get(id).closest("label").remove();
+        if (!row.querySelector(".retry-item")) row.remove();
+        choices.delete(id);
+      }
+      if (!choices.size) start.closest("footer").remove();
+      if (unavailable.length) quickChoices();
+      update();
+      status.hidden = false;
+      status.textContent = message;
+      (unavailable.length ? body.querySelector(".retry-item input:enabled") || dialog.querySelector("header button") : start).focus();
+    }
+    dialog.append(el("footer", {}, [toggle, start]));
+    update();
+  }
+}
+
+function topicBreakdown(page, marked, flagged, openAnswer, result) {
+  const groups = byTopic(marked);
+  const back = el("button", { class: "linkbtn topic-back", type: "button" }, "← Back to topics");
+  function show(current) {
+    const opener = current ? back : page.querySelector(".topic-open");
+    const dialog = el("dialog", { class: "selected-preview topic-results", "aria-label": "Results by topic" });
+    const body = el("div", { class: "selected-body" });
+    dialog.append(el("header", {}, [el("h2", {}, "Results by topic"),
+      el("button", { type: "button", class: "linkbtn", onclick: () => dialog.close() }, "Close")]), body);
+    if (result.currentScore != null || result.incompleteKey)
+      body.append(el("p", { class: "muted" }, "Based on the current answer key."));
+    for (const [topic, items] of groups) {
+      const correct = items.filter(item => item.correct).length;
+      const graded = items.filter(item => item.correct != null).length;
+      const row = el("section", {}, el("h3", {}, [topic,
+        el("span", {}, graded ? `${correct} / ${graded} correct` : "Unmarked")]));
+      for (const item of items) {
+        const { number, card, blank, correct, id } = item;
+        const state = correct == null ? "Unmarked" : correct ? "Correct" : blank ? "Blank" : "Incorrect";
+        row.append(el("button", { type: "button", autofocus: current === item,
+          onclick: () => {
+            dialog.close();
+            back.onclick = () => show(item);
+            card.prepend(back);
+            openAnswer(card);
+          } }, [el("strong", {}, "Q" + number), flagged.has(id) ? el("span", { class: "topic-unsure" }, "Unsure") : null,
+            correct ? el("span", { class: "receipt-tick", role: "img", "aria-label": state }) : el("span", {}, state)]));
+      }
+      body.append(row);
+    }
+    dialog.addEventListener("close", () => dialog.remove(), { once: true });
+    page.append(dialog);
+    opener.focus({ preventScroll: true });
+    dialog.showModal();
+    body.querySelector("[autofocus]")?.scrollIntoView?.({ block: "center" });
+  }
+  return el("button", { type: "button", class: "linkbtn topic-open", "aria-haspopup": "dialog",
+    onclick: () => show() }, "By topic");
+}
+
+function receiptArt(assignment) {
+  const art = svg("svg", { viewBox: assignment ? "0 -10 204 192" : "0 -8 175 103",
+    fill: "none", "stroke-linecap": "round", "stroke-linejoin": "round" });
+  const ink = "var(--ink,#102346)";
+  if (assignment) {
+    const paper = svg("g", { transform: "rotate(-8 102 90)" });
+    const atom = svg("g", { stroke: "var(--atom,#065ae4)", "stroke-width": 2 });
+    for (const angle of [0, 60, 120]) atom.append(svg("ellipse", { cx: 106, cy: 47, rx: 19, ry: 7, transform: "rotate(" + angle + " 106 47)" }));
+    paper.append(
+      svg("rect", { x: 31, y: 33, width: 123, height: 138, rx: 12, fill: "var(--shadow,#c8dfff)" }),
+      svg("rect", { x: 44, y: 20, width: 123, height: 138, rx: 12, fill: "var(--paper,white)", stroke: ink, "stroke-width": 3 }),
+      atom, svg("circle", { cx: 106, cy: 47, r: 3, fill: "var(--atom,#065ae4)" }),
+      svg("path", { d: "M73 77h-13v15h15v-6m-11-3 4 4 10-11M73 100h-13v15h15v-6m-11-3 4 4 10-11M73 123h-13v15h15v-6m-11-3 4 4 10-11",
+        stroke: "var(--checks,#52688f)", "stroke-width": 2 }),
+      svg("path", { d: "M89 81h57M89 88h39M89 104h52M89 111h30M89 127h39M89 134h32", stroke: "var(--rules,#99c1fd)", "stroke-width": 3 }),
+      svg("path", { d: "M143 9l-2-7m13 6 3-6m7 10 7-3", stroke: ink, "stroke-width": 3 }));
+    art.append(paper,
+      svg("circle", { cx: 157, cy: 139, r: 31, fill: "var(--seal,#009b8b)", stroke: "var(--paper,white)", "stroke-width": 4 }),
+      svg("path", { d: "M144 139l9 9 18-19", stroke: "var(--paper,white)", "stroke-width": 7 }));
+  } else {
+    art.append(
+      svg("path", { d: "M8 88Q87-75 167 88", stroke: "var(--arc,#075fe7)", "stroke-width": 3, "stroke-dasharray": "5 6" }),
+      svg("path", { d: "M2 88H173", stroke: "var(--baseline,#547295)", "stroke-width": 4 }),
+      svg("circle", { cx: 87, cy: 7, r: 11, fill: "#ffc900", stroke: ink, "stroke-width": 3 }),
+      svg("path", { d: "M81 5Q84 0 89 1", stroke: "white", "stroke-width": 3 }));
+  }
+  return el("div", { class: "receipt-art", "aria-hidden": "true" }, [
+    assignment ? null : el("span", { class: "physics-guide receipt-guide" }), art,
+  ]);
+}
+
+// Keep a single copy of each question, including its diagram controls and
+// the original solution. On narrow screens let the reader move both ways.
+function pairReview(card, number) {
+  const feedback = card.querySelector(":scope > .fb");
+  const parts = [...card.children];
+  const split = parts.indexOf(feedback);
+  const prompt = el("div", { class: "review-prompt" }, parts.slice(1, split));
+  const answer = el("div", { class: "review-answer" }, parts.slice(split));
+  card.append(el("div", { class: "review-pair" }, [prompt, answer]));
+  const solution = answer.querySelector(".solution");
+  if (!solution) return;
+  feedback.tabIndex = -1;
+  const jump = el("button", { type: "button", class: "linkbtn solution-jump",
+    "aria-label": "Solution for question " + number, onclick: () => {
+      solution.open = true;
+      jumpTo(feedback);
+    } }, "Solution ↓");
+  card.querySelector(".qnum").after(jump);
+  feedback.after(el("button", { type: "button", class: "linkbtn question-jump",
+    "aria-label": "Back to question " + number, onclick: () => jumpTo(card) }, "↑ Q" + number));
+  const figures = questionFigureLinks(prompt, number);
+  if (figures) solution.before(figures);
+}
+
+// Never place draft text, questions or solutions in browser history. The
+// account object is replaced on sign-out. Nested follow-ups have separate drafts.
+const reviewEdits = new WeakMap();
+
+// Only the mounted result needs to hear about a tab switch.
+document.addEventListener("visibilitychange", () => {
+  document.querySelector(".review-board .assignment-receipt")?.dispatchEvent(new Event("visibilitychange"));
+});
+
+function unsentNotes(drafts, ids, questionsOnly = false) {
+  const notes = ids.flatMap((id, i) => {
+    const entry = drafts.get("q-" + id);
+    const kinds = questionsOnly ? ["question"] : ["question", "report"];
+    return kinds.filter(kind => entry?.[kind]?.note).map(kind =>
+      el("p", {}, [el("strong", {}, `Q${i + 1} · ${kind} · `), entry[kind].note]));
+  });
+  if (notes.length) return el("details", { class: "unsent-notes" }, [
+    el("summary", {}, "Unsent notes · copy before leaving"), ...notes,
+  ]);
+}
+
+// Reuse the open review only if the server still permits the same submission.
+// Do not remount the paper or disturb an editor on an ordinary tab switch.
+function watchRelease({ page, receipt, result, active, drafts, ids, withheld, reopen }) {
+  const cover = el("section", { class: "set-retry" });
+  let generation = 0, focus, scroll;
+  function closeDialogs() {
+    page.querySelectorAll("dialog[open]").forEach(dialog => dialog.close());
+  }
+  async function check() {
+    const request = ++generation;
+    cover.replaceChildren(el("p", { role: "status" }, "Checking answers…"));
+    let fresh;
+    try {
+      fresh = await api.getReview({ attemptId: result.attemptId });
+    } catch (e) {
+      if (!active() || request !== generation) return;
+      if (!/^(functions\/)?not-found$/.test(e?.code)) {
+        closeDialogs();
+        const retry = el("button", { type: "button", class: "btn primary", onclick: check }, "Try again");
+        const message = /resource-exhausted/.test(e?.code) ? errMsg(e) : "Couldn’t check whether answers are still available.";
+        cover.replaceChildren(el("p", { role: "alert" }, message),
+          el("div", { class: "row" }, [retry, el("a", { class: "btn", href: "#/history" }, "My results")]),
+          unsentNotes(drafts(), ids) || "");
+        retry.focus();
+        return;
+      }
+    }
+    if (!active() || request !== generation) return;
+    if (!fresh || fresh.submittedAt !== result.submittedAt) {
+      closeDialogs();
+      mount(el("section", { class: "set-retry" }, [
+        el("p", { role: "status" }, fresh ? "There’s a newer submission for this assignment." : "This submission is no longer available."),
+        unsentNotes(drafts(), ids),
+        el("button", { type: "button", class: "btn primary", onclick: reopen },
+          fresh ? "Open latest result" : "Check assignment"),
+      ]));
+      return;
+    }
+    if (!fresh.revealed) {
+      closeDialogs();
+      withheld(fresh, drafts());
+      return;
+    }
+    cover.remove();
+    page.hidden = false;
+    focus?.focus({ preventScroll: true });
+    window.scrollTo(0, scroll);
+  }
+  function changed() {
+    if (document.hidden) {
+      generation++;
+      if (page.hidden) return;
+      focus = document.activeElement;
+      scroll = window.scrollY;
+      page.hidden = true;
+      page.before(cover);
+    } else if (page.hidden) check();
+  }
+  receipt.addEventListener("visibilitychange", changed);
+  if (document.hidden) changed();
+@@ 58 6 27 @@
+export function showReview({ uid, user, justSubmitted, title, questions, responses, result, flagged, backHref = "#/", note, next, student = false, reports, retrySummary }) {
+  if (!uid || uid !== auth.currentUser?.uid) return;
+  flagged ??= new Set(reviewFlags(uid, result.attemptId, result));
+  // Only assignment receipts include a submission timestamp in the grading API.
+  const assignment = "submittedAt" in result || !result.revealed;
+  const trial = !assignment && linkedExperiment(user, backHref, questions, result.attemptId);
+  const mix = next?.mix || history.state?.mix;
+  const mixed = !assignment && mix?.uid === uid && mix.attemptId === result.attemptId;
+  const remaining = mixed && mix.topicStatus.includes("waiting");
+  const page = el("section", { class: "quiz review-board", onclick: revealReading });
+  const route = location.hash;
+  const active = () => page.isConnected && location.hash === route && auth.currentUser?.uid === uid;
+  const receipt = el("header", { class: "receipt " + (assignment ? "assignment-receipt" : "practice-receipt") });
+  const submitted = el("strong", { class: justSubmitted ? "submitted-receipt" : "" }, "Submitted");
+  const single = !assignment && !mixed && !next?.advance && !next?.moreMistakes && !next?.revisit
+    && result.total === 1 && questions.length === 1;
+  if (single) receipt.classList.add("single-result");
+  if (assignment && justSubmitted) receipt.append(receiptArt(true));
+  const completionTitle = assignment ? "Assignment submitted" : next?.revisit ? "Memory review"
+    : remaining || next?.moreMistakes ? "Set complete" : "Practice complete";
+  receipt.append(el("h1", {}, justSubmitted ? completionTitle : title));
+  if (justSubmitted && assignment) receipt.append(el("p", { class: "receipt-name" }, title));
+  const compactScore = justSubmitted && !assignment && (mixed || next?.advance || next?.moreMistakes || next?.revisit || questions.length >= 4);
+  if (justSubmitted && !assignment && !compactScore && !single) receipt.append(receiptArt(false));
+  if (result.submittedAt) receipt.append(el("div", { class: "receipt-time" }, [
+    submitted, el("time", { datetime: new Date(result.submittedAt).toISOString() }, fmtDate(result.submittedAt)),
+    result.late ? el("strong", { class: "late" }, "Late at submission") : null,
+@@ 65 2 34 @@
+  if (justSubmitted && !result.submittedAt) {
+    submitted.classList.add("receipt-sr");
+    receipt.append(submitted);
+  }
+  const scorebox = el("div", { class: "scorebox", role: "status" }, [
+    assignment ? el("strong", {}, "Score") : null,
+    el("strong", { class: "score", title: result.total ? `${Math.round(100 * result.score / result.total)}%` : undefined }, `${result.score} / ${result.total}`),
+    !assignment ? el("span", {}, "correct") : null,
+  ]);
+  receipt.append(compactScore ? el("div", { class: "receipt-summary" }, [receiptArt(false), scorebox]) : scorebox);
+  page.append(receipt);
+  const saved = history.state?.reviewPosition;
+  const sameAttempt = saved?.uid === uid && saved.attemptId === result.attemptId;
+  // A reset and resubmission can reuse the assignment's document ID.
+  const replaced = sameAttempt && assignment && saved.submittedAt != null && saved.submittedAt !== result.submittedAt;
+  if (replaced) receipt.append(el("p", { class: "muted small", role: "status" },
+    "This link was for an earlier submission. Your latest result is shown here."));
+  const allCorrect = (result.currentScore ?? result.score) === result.total;
+  const done = next?.allIncluded && allCorrect && !result.incompleteKey;
+  if (student && justSubmitted && result.kind === "mistakes" && result.revealed && !result.incompleteKey) {
+    if (done) {
+      const review = backHref === "#/practise/mistakes" ? "Review" : el("a", { href: "#/practise/mistakes" }, "Review");
+      receipt.append(el("p", { class: "review-cleared" }, ["After 3 days, open ", review, " and try again from memory."]));
+    } else if (next?.revisit && !allCorrect) {
+      receipt.append(el("p", { class: "review-return" }, result.total === 1
+        ? "This question is back in your mistakes." : "Missed questions are back in your mistakes."));
+    }
+  }
+  if (result.revealed && result.incompleteKey) receipt.append(el("p", { class: "notice" },
+    "Some answers are unavailable. The score shown is your original result."));
+  if (result.revealed && result.currentScore != null) receipt.append(el("p", { class: "notice" },
+    `Your saved score is unchanged. With the current answer key, this set scores ${result.currentScore} / ${result.total}.`));
+  if (note) receipt.append(el("p", { class: "muted" }, note));
+  if (result.points || result.pointsDelta != null || result.checkinBonus) {
+@@ 68 1 3 @@
+    const headline = result.pointsDelta == null ? `+${result.points || 0} leaderboard points`
+      : `${result.points} points this time · all-time change ${result.pointsDelta > 0 ? "+" : ""}${result.pointsDelta}`;
+    page.append(el("p", { class: "points" }, headline
+@@ 72 0 6 @@
+  const previousIds = result.questionIds || questions.map(q => q.id);
+  async function reopenResult(event) {
+    const button = event.currentTarget;
+    const { reviewView } = await import("./student.js?v=202612302233");
+    if (button.isConnected && location.hash === route && auth.currentUser?.uid === uid) await reviewView(user, result.attemptId);
+  }
+@@ 73 3 50 @@
+    const material = !replaced && history.state?.fromLearn === uid && history.state.explanation ? "Your teacher’s reply and answers" : "Answers";
+    const releaseText = r => r.reveal === "manual" ? `${material} will appear when your teacher releases them.`
+      : `${material} will appear after the due date${r.dueAt ? ` (${fmtDate(r.dueAt)})` : ""}.`;
+    const status = el("span", { role: "status" }, releaseText(result));
+    const check = el("button", { type: "button", class: "btn small check-release" }, "Check for answers");
+    let reopen;
+    function changed(replaced) {
+      reopen = replaced ? "Open latest result" : "Check assignment";
+      receipt.querySelector(".receipt-art")?.remove();
+      if (justSubmitted) heading.textContent = "Previous submission";
+      scorebox.firstElementChild.textContent = "Previous score";
+      const leave = actions.querySelector(".primary");
+      if (leave) leave.className = "linkbtn";
+      check.classList.add("primary");
+      status.textContent = replaced ? "There’s a newer submission for this assignment." : "This submission is no longer available.";
+      if (openReports(page, restoring).size) status.append(" Copy any unsent notes before leaving.");
+    }
+    check.addEventListener("click", async event => {
+      if (!active() || check.disabled) return;
+      check.disabled = true;
+      check.textContent = "Checking…";
+      try {
+        if (reopen) return await reopenResult(event);
+        const fresh = await api.getReview({ attemptId: result.attemptId });
+        if (!active()) return;
+        if (fresh.submittedAt !== result.submittedAt) return changed(true);
+        if (!fresh.revealed) {
+          status.textContent = "Not yet. " + releaseText(fresh);
+          return;
+        }
+        const items = await getQuestions(fresh.questionIds);
+        if (!active()) return;
+        if (page.querySelector(".fbk-panel:not([hidden]) .primary:disabled")) {
+          status.textContent = "Your report is being sent. Check again when it’s finished.";
+          return;
+        }
+        showReview({ uid, user, title: fresh.title || title, questions: items, responses: fresh.responses,
+          justSubmitted, result: { ...result, ...fresh }, flagged, backHref, next, student,
+          reports: openReports(page, restoring) });
+      } catch (e) {
+        if (!active()) return;
+        if (/^(functions\/)?not-found$/.test(e?.code)) changed(false);
+        else status.textContent = errMsg(e);
+      } finally {
+        check.disabled = false;
+        check.textContent = reopen || "Check for answers";
+        if (active() && document.activeElement === document.body) check.focus({ preventScroll: true });
+      }
+    });
+    receipt.append(el("div", { class: "notice release-status" }, [status, check]));
+@@ 77 4 4 @@
+  if (reports && result.revealed) receipt.append(el("p", { class: "muted small", role: "status" }, "Answers released."));
+  if (reports && !result.revealed) {
+    const notes = unsentNotes(reports, previousIds, true);
+    if (notes) receipt.append(notes);
+@@ 82 8 143 @@
+  // A missing answer key is not a mistake. Keep question numbers, flags and
+  // unsent reports intact when narrowing down the original set.
+  const missed = new Set(result.revealed ? questions
+    .filter(q => result.answers[q.id] && result.correct[q.id] === false).map(q => q.id) : []);
+  const unfinished = result.revealed ? practiceDrafts(uid) : [];
+  // Newest first. A teacher may reset the assignment and reuse its ID.
+  const followUps = new Map();
+  for (const { id, followUpSource: source } of unfinished) {
+    if (!source || source.uid !== uid || source.attemptId !== result.attemptId || source.submittedAt !== result.submittedAt) continue;
+    if (!followUps.has(source.qid)) followUps.set(source.qid, []);
+    followUps.get(source.qid).push({ id, topic: source.practiceTopic });
+  }
+  const others = [], corrections = [], marked = [];
+  const reading = readingForAnswers(user, receipt);
+  const onlyMissed = el("input", { type: "checkbox", class: "review-filter" });
+  function filterQuestions() {
+    for (const card of others) card.hidden = onlyMissed.checked;
+  }
+  onlyMissed.addEventListener("change", filterQuestions);
+  const jumps = el("nav", { class: "quiz-jumps", "aria-label": "Questions marked unsure" }, el("strong", {}, "Marked unsure"));
+  jumps.hidden = true;
+  if (!single) page.append(jumps);
+  const fromFlags = backHref === "#/practise/mistakes" && history.state?.fromFlags === uid;
+  const pending = reviewEdits.get(user);
+  const edits = pending?.get(result.attemptId);
+  const returning = sameAttempt && !replaced;
+  // A report can point to a submitted question even while its answers are withheld.
+  const position = returning && (result.revealed || saved.report) ? saved : null;
+  const resumeEdits = returning && edits?.submittedAt === result.submittedAt && edits;
+  const experiments = result.revealed && experimentsFor(user, result.attemptId, result.submittedAt);
+  const restoring = reports || resumeEdits?.drafts;
+  // Snapshot only when the next set actually opens. A whole-set retry
+  // has no single source question, so return to the first unfinished note.
+  function rememberReview(item) {
+    const drafts = openReports(page, restoring);
+    const keep = drafts.size || experiments.size;
+    if (keep && user) {
+      if (!reviewEdits.has(user)) reviewEdits.set(user, new Map());
+      reviewEdits.get(user).set(result.attemptId, { drafts, submittedAt: result.submittedAt });
+    } else pending?.delete(result.attemptId);
+    item ??= marked.find(({ card }) => drafts.has(card.id));
+    if (!item) return keep ? { uid, attemptId: result.attemptId, submittedAt: result.submittedAt } : undefined;
+    const { card, id, number } = item;
+    const reading = card.querySelector(".related-reading");
+    return {
+      uid, attemptId: result.attemptId, submittedAt: result.submittedAt, qid: id, number, mistakes: onlyMissed.checked,
+      solution: card.querySelector(".solution")?.open,
+      reading: reading?.open, readingId: reading?.dataset.readingId,
+      readingAnswer: reading?.querySelector(".x-answer")?.open,
+      simulations: card.querySelector(".chapter-sims")?.open,
+    };
+  }
+  const numbers = new Map(previousIds.map((id, i) => [id, i + 1]));
+  const returnIndex = questions.findIndex(q => position?.qid ? q.id === position.qid : numbers.get(q.id) === position?.number);
+  if (questions.length < previousIds.length) {
+    const label = missingNumbers(previousIds, questions);
+    receipt.append(el("p", { class: "notice" },
+      `${label} unavailable. Your score includes the full set.`));
+  }
+  questions.forEach((q, i) => {
+    const number = numbers.get(q.id);
+    const card = renderQuestion(q, {
+      number, selected: (responses || {})[q.id],
+      review: result.revealed ? { answer: result.answers[q.id], correct: result.correct[q.id], solution: result.solutions?.[q.id] } : { answer: null },
+    });
+    const unsure = flagged.has(q.id);
+    card.tabIndex = -1;
+    marked.push({ card, id: q.id, number, source: sourceLabel(q), blank: !responses?.[q.id],
+      topic: q.subtopics?.[0] || q.topic, label: subtopicLabel(q) || q.topic,
+      correct: result.revealed && result.answers[q.id] ? result.correct[q.id] : null });
+    let offerRetry;
+    if (student || unsure) {
+      const jump = jumpButton(card, number - 1, "marked unsure", () => openAnswer(card));
+      jumps.append(jump);
+      const flag = el("button", { type: "button", class: "quiz-flag quiz-review-flag",
+        "aria-label": `Unsure about question ${number}` }, [
+        el("i", { class: "ti ti-flag", "aria-hidden": "true" }), "Unsure",
+      ]);
+      function updateFlag() {
+        const active = flagged.has(q.id);
+        flag.setAttribute("aria-pressed", String(active));
+        card.setAttribute("aria-label", `Question ${number}` + (active ? ", marked unsure" : ""));
+        jump.hidden = !active;
+        jumps.hidden = !active && !jumps.querySelector("button:not([hidden])");
+      }
+      flag.addEventListener("click", () => {
+        if (flagged.has(q.id)) flagged.delete(q.id); else flagged.add(q.id);
+        updateFlag();
+        if (flagged.has(q.id)) offerRetry?.();
+        if (firstFlag || moveOn) updateFlagSteps();
+        if (!saveReviewFlags(uid, result.attemptId, result, flagged))
+          toast("Couldn’t save the flag in this tab.", "error");
+      });
+      updateFlag();
+      card.querySelector(".qhead").append(flag);
+    }
+    if (result.revealed) {
+      const context = { previousIds, trial, experiments, position: () => rememberReview(marked[i]) };
+      if (result.answers[q.id]) {
+        const resume = i === returnIndex ? position : null;
+        const solution = card.querySelector(".solution");
+        if (!solution) card.append(el("p", { class: "muted no-working" }, "No worked solution yet."));
+        else if (resume?.solution === false) solution.open = false;
+        const extra = reading(q, { number, back: () => jumpTo(card), resume });
+        if (extra) card.append(extra);
+      }
+      const drafts = followUps.get(q.id);
+      if (drafts && result.answers[q.id]) {
+        const resume = draft => draft && (async () => {
+          const { enterPractice } = await import("./student.js?v=202612302233");
+          if (active()) enterPractice(draft.id, "practice", {}, context);
+        });
+        context.resume = resume(drafts[0]);
+        context.resumeFor = topic => resume(drafts.find(d => d.topic === topic));
+      }
+      const inquiry = inquiryButton(q, context);
+      const status = el("p", { role: "status", class: "muted", hidden: true });
+      const corrected = result.kind === "mistakes" && result.correct[q.id];
+      const actions = el("div", { class: "review-actions", hidden: !inquiry }, inquiry);
+      card.append(actions);
+      if (context.resume) {
+        const label = q.subtopics?.length > 1 && drafts[0].topic ? "Resume · " + drafts[0].topic : "Resume practice";
+        actions.append(el("button", { type: "button", class: "btn primary review-resume", onclick: context.resume }, label));
+        actions.hidden = false;
+      }
+      if (result.answers[q.id]) {
+        offerRetry = () => {
+          const retry = followUp(q, status, context);
+          if (retry) {
+            actions.append(retry, status);
+            actions.hidden = false;
+          }
+          offerRetry = null;
+        };
+        if (context.resume || unsure || corrected || missed.has(q.id)) offerRetry();
+        pairReview(card, number);
+      }
+    }
+    if (missed.has(q.id)) {
+      if (!unsure) card.setAttribute("aria-label", `Question ${number}`);
+      corrections.push(marked[i]);
+    } else others.push(card);
+    page.append(card);
+@@ 91 1 190 @@
+  function openAnswer(card) {
+    if (card.hidden) { onlyMissed.checked = false; filterQuestions(); }
+    jumpTo(card);
+  }
+  const compact = !assignment && result.revealed && marked.length <= 6;
+  const progress = mixed && topicProgress(mix, questions, compact ? null : i => openAnswer(marked[i].card), numbers);
+  if (progress) receipt.append(progress.panel);
+  const topics = result.revealed && marked.length > 1 && (!compact || new Set(marked.map(m => m.topic)).size !== marked.length)
+    ? topicBreakdown(page, marked, flagged, openAnswer, result) : null;
+  if (compact && !single) {
+    const list = el("nav", { class: "receipt-questions", "aria-label": "Your answers" });
+    const labels = reviewLabels(marked);
+    for (const [i, { number, blank, correct, card }] of marked.entries()) {
+      const state = correct == null ? "Unmarked" : correct ? "Correct" : blank ? "Blank" : "Review";
+      const topic = progress?.labels?.[i];
+      list.append(el("button", { type: "button", onclick: () => openAnswer(card) }, [
+        el("span", {}, String(number)), topic ? el("strong", { class: "series-title" }, topic) : null,
+        el("strong", { class: "answer-preview" }, labels[i]),
+        correct ? el("span", { class: "receipt-tick", role: "img", "aria-label": state }) :
+          el("span", { class: "receipt-miss" }, state),
+      ]));
+    }
+    receipt.append(list);
+  }
+  if (corrections.length && questions.length > 1) {
+    const summary = compact ? el("div", { class: "review-topics" }) : reviewTopics(corrections);
+    summary.prepend(el("div", { class: "review-topics-heading" }, [
+      el("h2", {}, compact ? "Answers" : "Review mistakes"),
+      corrections.length < questions.length ? el("label", { class: "review-scope" }, [onlyMissed, "Mistakes only"]) : null,
+    ]));
+    page.querySelector(".qcard").before(summary);
+  }
+  const questionBack = backToQuestion(uid, "btn primary");
+  const redo = student && missed.size && !questionBack && result.kind !== "mistakes" && !(result.dueAt > Date.now())
+    ? el("button", { type: "button", class: "btn primary redo-set" }, "Redo mistakes in this set") : null;
+  const drafts = redo ? unfinished.filter(d => d.retrySource?.attemptId === result.attemptId &&
+    d.retrySource.submittedAt === result.submittedAt && Array.isArray(d.retryIds) && d.retryIds.length) : [];
+  async function retry(retryIds, active, resumeId) {
+    const { startSet, enterPractice } = await import("./student.js?v=202612302233");
+    if (!active() || auth.currentUser?.uid !== uid) return;
+    const options = { position: () => ({ uid, attemptId: result.attemptId, submittedAt: result.submittedAt, retry: true,
+      ...rememberReview(retryIds?.length === 1 ? corrections.find(item => item.id === retryIds[0]) : null) }) };
+    const args = { fromAttempt: result.attemptId, count: retryIds?.length ?? Math.min(20, missed.size),
+      ...(retryIds && { retryIds }) };
+    if (resumeId) enterPractice(resumeId, "mistakes", args, options);
+    else await startSet("mistakes", args, active, options);
+  }
+  const redoSelection = {}; // Keep picks only while this result is open.
+  const pick = redo && (!single || drafts.length) ? el("button", { type: "button", class: "linkbtn retry-open", "aria-haspopup": "dialog",
+    onclick: () => chooseMistakes(page, result.attemptId, corrections, flagged, retry, drafts, redoSelection) }, single ? "Redo options" : "Choose mistakes") : null;
+  if (drafts.length) redo.textContent = "Start a new redo";
+  else if (single && redo) redo.textContent = "Try this question again";
+  if (topics || pick) {
+    const links = el("div", { class: "result-links" }, [topics, pick]);
+    if (assignment) scorebox.after(links);
+    else scorebox.append(links);
+  }
+  // Keep corrections and unsure questions ahead of moving on.
+  const clean = result.kind !== "mistakes" && !result.incompleteKey &&
+    marked.length === result.total && marked.every(item => item.correct);
+  const repeatMix = mixed && !remaining && clean;
+  const advance = student && !assignment && clean && next?.advance?.(unfinished);
+  const resumeMix = (remaining || repeatMix) && unfinished.find(d => d.mixFrom === result.attemptId);
+  const nextLabel = remaining ? "Continue mix" : repeatMix ? "Practise the same topics" : next?.label;
+  const nextBtn = next?.run && !done && !questionBack ? el("button", {
+    type: "button", class: redo ? "btn next-set" : "btn primary next-set",
+  }, resumeMix ? "Draw a new set" : nextLabel) : null;
+  const continueTop = nextBtn && (advance || remaining || repeatMix || next.revisit || next.moreMistakes) ? el("button", {
+    class: "btn " + (corrections.length ? "" : "primary ") + (advance ? "next-chapter" : remaining ? "continue-mix" : repeatMix ? "repeat-mix" : "continue-review"),
+    type: "button", onclick: runNext,
+  }, resumeMix ? "Resume mix" + (resumeMix.total > 1 ? " · Q" + resumeMix.position : "") : advance?.label || nextLabel) : null;
+  const moveOn = continueTop && (advance || repeatMix);
+  // Original answers and marks stay fixed. Only the redo controls reflect later attempts.
+  const fromRetry = returning && saved.retry;
+  let checkingRedo = !!(redo && (fromRetry || retrySummary));
+  function noRedo() {
+    const links = pick?.parentElement;
+    pick?.remove();
+    if (links && !links.childElementCount) links.remove();
+    redo.replaceWith(el("span", { role: "status" }, "Nothing to redo in this set right now."));
+    nextBtn?.classList.add("primary");
+  }
+  async function refreshRedo() {
+    const label = redo.textContent;
+    redo.disabled = true;
+    if (pick) pick.disabled = true;
+    redo.textContent = "Checking mistakes…";
+    const preview = fromRetry
+      ? await api.startMistakes({ preview: true, fromAttempt: result.attemptId }).catch(() => null)
+      : await retrySummary;
+    if (!active()) return;
+    checkingRedo = false;
+    const n = assignment && !fromRetry && preview?.submittedAt !== result.submittedAt ? null : preview?.available;
+    if (n === 0) return noRedo();
+    redo.textContent = n && n < missed.size && !drafts.length && n <= 20
+      ? `Redo ${n} question${n === 1 ? "" : "s"}` : label;
+    if (pick && n && n < missed.size && !drafts.length) pick.textContent = `Choose mistakes (${n})`;
+    setContinuing(!!nextBtn?.disabled);
+  }
+  function setContinuing(busy) {
+    if (redo) redo.disabled = busy || checkingRedo;
+    if (pick) pick.disabled = busy || checkingRedo;
+    if (nextBtn) nextBtn.disabled = busy;
+    if (continueTop) continueTop.disabled = busy;
+  }
+  redo?.addEventListener("click", async () => {
+    const label = redo.textContent;
+    setContinuing(true);
+    redo.textContent = "Checking mistakes…";
+    try {
+      await retry(null, () => page.isConnected);
+    } catch (e) {
+      if (!page.isConnected) return;
+      if (/not-found$/.test(e?.code)) {
+        noRedo();
+      } else {
+        toast(errMsg(e), "error");
+        redo.textContent = label;
+      }
+      setContinuing(false);
+    }
+  });
+  const choose = () => el("a", { class: "btn primary new-topics", href: "#/practise" }, "Choose new topics");
+  nextBtn?.addEventListener("click", runNext);
+  async function runNext(event) {
+    const trigger = event.currentTarget, label = trigger.textContent;
+    setContinuing(true);
+    trigger.textContent = "Preparing…";
+    const action = trigger === continueTop && advance ? advance : next;
+    try {
+      if (trigger === continueTop && resumeMix) {
+        const { enterPractice } = await import("./student.js?v=202612302233");
+        if (active()) enterPractice(resumeMix.id, result.kind, {}, {});
+      } else await action.run(active);
+    }
+    catch (e) {
+      if (!active()) return;
+      if (next.revisit && /not-found$/.test(e?.code)) {
+        const status = el("span", { role: "status", tabindex: -1 }, "No more questions due for review.");
+        trigger.replaceWith(status);
+        (trigger === nextBtn ? continueTop : nextBtn).remove();
+        status.focus();
+      } else if (result.kind === "mistakes" && /not-found$/.test(e?.code)) {
+        const status = el("span", { role: "status", tabindex: -1 }, "No more mistakes for this selection.");
+        trigger.replaceWith(status);
+        (trigger === nextBtn ? continueTop : nextBtn)?.remove();
+        if (!continueTop) status.after(choose());
+        status.focus();
+      } else toast(errMsg(e), "error");
+    } finally {
+      setContinuing(false);
+      trigger.textContent = label;
+    }
+  }
+  const work = assignment && workOrigin(uid);
+  const back = questionBack || backToOriginal(uid, backHref) || backToQueue(uid) || el("a", { class: "btn", href: work || backHref }, work ? "Back to assignments" : backHref === "#/history" ? "Back to results"
+    : fromFlags ? "Back to Review"
+    : backHref.startsWith("#/experiments/") ? "Back to experiment"
+    : backHref.startsWith("#/explain/") ? "Back to reading" : student ? "Back to Learn" : "Back");
+  if (!questionBack && (fromFlags || backHref === "#/history")) back.addEventListener("click", e => {
+    if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || (!fromFlags && history.state?.fromResults !== uid)) return;
+    e.preventDefault();
+    history.back();
+  });
+  const markedResults = backHref === "#/history" && history.state?.fromResults === uid && history.state.markedOnly;
+  const returnedToFlags = (history.state?.redoPicker?.uid === uid && history.state.redoPicker.flagReturn?.attemptId === result.attemptId)
+    || (history.state?.resultsQueue?.uid === uid && history.state.resultsQueue.filter === "Flagged");
+  const firstFlag = (moveOn || fromFlags || markedResults || returnedToFlags) && marked.find(item => flagged.has(item.id));
+  let target = firstFlag || corrections[0] || marked[0], reviewButton;
+  const learn = (work || (student && backHref === "#/")) && !questionBack;
+  const actions = el("div", { class: "receipt-actions" });
+  if (result.revealed && target && !single) {
+    const continueFirst = continueTop && !corrections.length && !firstFlag;
+    if (continueFirst) actions.append(continueTop);
+    reviewButton = el("button", { class: continueFirst ? "btn" : "btn primary", type: "button", onclick: () => openAnswer(target.card) },
+      firstFlag || corrections.length ? "Review question " + target.number : "View answers");
+    actions.append(reviewButton);
+    if (continueTop && !continueFirst) actions.append(continueTop);
+  }
+  if (learn) {
+    back.addEventListener("click", returnToAssignments);
+    actions.append(el("a", { class: result.revealed ? "linkbtn" : "btn primary", href: work || "#/", onclick: returnToAssignments }, work ? "Back to assignments" : "Back to Learn"));
+  }
+  if (!result.revealed && student && !fromFlags && backHref !== "#/history") {
+    actions.append(el("a", { class: "linkbtn", href: "#/history" }, "View results"));
+  }
+  if (!learn) actions.append(el("button", { class: result.revealed ? "linkbtn" : "btn primary",
+    type: "button", onclick: () => back.click() }, back.textContent));
+  receipt.append(actions);
+  page.append(el("p", { class: "row review-exit" }, [back, redo, done ? choose() : nextBtn]));
+@@ 93 1 71 @@
+  if (assignment && student && result.revealed) {
+    watchRelease({ page, receipt, result, active, ids: previousIds, reopen: reopenResult,
+      drafts: () => openReports(page, restoring),
+      withheld: (fresh, notes) => showReview({ uid, user, title, questions, responses: fresh.responses,
+        result: fresh, flagged, backHref, student, reports: notes }),
+    });
+  }
+  if (checkingRedo) refreshRedo();
+  pending?.delete(result.attemptId);
+  attachFeedbackBars(page, { attemptId: result.attemptId, submittedAt: result.submittedAt, revealed: !!result.revealed, questions, canLike: student, reports: restoring });
+  // Keep these after feedback so a student can move on without losing an open report.
+  const heading = receipt.querySelector("h1");
+  function addStep(item, button) {
+    heading.tabIndex = -1;
+    item.card.append(el("div", { class: "mistake-steps" }, [
+      el("button", { type: "button", class: "linkbtn", onclick: () => {
+        heading.focus({ preventScroll: true });
+        window.scrollTo(0, 0);
+      } }, "↑ Summary"),
+      button,
+    ]));
+  }
+  function updateFlagSteps() {
+    let following;
+    for (let i = marked.length - 1; i >= 0; i--) {
+      const item = marked[i], active = flagged.has(item.id);
+      if (item.step === undefined && active) {
+        // The last question already sits beside the result’s Back button.
+        item.step = i === marked.length - 1 ? null : el("button", { type: "button", class: "linkbtn" });
+        addStep(item, item.step);
+      }
+      const next = following;
+      if (active) following = item;
+      if (!item.step) continue;
+      item.step.textContent = next ? `Next marked · Q${next.number} →` : back.textContent;
+      item.step.onclick = () => next ? openAnswer(next.card) : back.click();
+    }
+    if (reviewButton) {
+      if (moveOn) {
+        if (following) continueTop.remove();
+        else actions.prepend(continueTop);
+        reviewButton.classList.toggle("primary", !!following);
+      }
+      target = following || corrections[0] || marked[0];
+      reviewButton.textContent = following || corrections.length ? "Review question " + target.number : "View answers";
+    }
+  }
+  if (firstFlag && !single) updateFlagSteps();
+  else if (marked.length > 1) {
+    corrections.forEach((item, i) => {
+      const following = corrections[i + 1];
+      addStep(item, following ? el("button", {
+        type: "button", class: "linkbtn", onclick: () => openAnswer(following.card),
+      }, `Next mistake · Q${following.number} →`) : null);
+    });
+  }
+  if (position) {
+    const target = marked[returnIndex]?.card;
+    if (target) {
+      if (position.mistakes && onlyMissed.isConnected && !others.includes(target)) {
+        onlyMissed.checked = true;
+        filterQuestions();
+      }
+      resumeQuestion(page, target);
+    }
+  } else if (firstFlag && result.revealed) {
+    resumeQuestion(page, firstFlag.card);
+  } else if (reports) {
+    heading.tabIndex = -1;
+    heading.focus({ preventScroll: true });
+  }

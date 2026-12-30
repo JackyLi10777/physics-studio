@@ -1,0 +1,57 @@
+@@ 24 0 6 @@
+// Match the desktop rail. At smaller widths the sheet needs the whole reading column.
+const desktop = window.matchMedia?.("(min-width: 1070px)");
+desktop?.addEventListener("change", () => {
+  // Crossing layouts must not leave a modal over a desktop quiz, or vice versa.
+  document.querySelector(".cst-panel[open]")?.close();
+});
+@@ 28 1 1 @@
+export function constantsPullout(page) {
+@@ 37 1 1 @@
+  const panel = el("dialog", { class: "cst-panel", id: "constants", "aria-label": "Constants" }, [
+@@ 39 9 3 @@
+    el("div", { class: "cst-body", tabindex: 0, role: "region", "aria-label": "Physics constants" }, table)]);
+  const tab = el("button", { class: "cst-tab", type: "button", "aria-controls": panel.id,
+    "aria-expanded": "false" }, el("span", {}, "Constants"));
+@@ 49 3 41 @@
+  // Docking narrows the whole paper. Anchor the visible question, since
+  // text wrapping in earlier questions can move it by several screens.
+  function layout(change) {
+    if (!desktop?.matches || !page.isConnected) return change();
+    const rect = page.getBoundingClientRect();
+    const here = document.elementFromPoint(rect.left + rect.width / 2, window.innerHeight / 2);
+    const item = here?.closest(".opt, .qtext, .diagram-open, .qcard");
+    const top = item?.getBoundingClientRect().top;
+    change();
+    if (item) window.scrollBy({ top: item.getBoundingClientRect().top - top, behavior: "instant" });
+  }
+  function open(remember = true) {
+    const docked = desktop?.matches ?? true;
+    panel.classList.toggle("cst-docked", docked);
+    if (remember) tab.focus({ preventScroll: true });
+    if (docked) layout(() => { panel.open = true; });
+    else panel.showModal();
+    wrap.classList.add("open");
+    tab.setAttribute("aria-expanded", "true");
+    if (remember && docked) store.set(KEY, true);
+  }
+  function dismiss() {
+    if (panel.classList.contains("cst-docked")) store.set(KEY, false);
+    layout(() => panel.close());
+    tab.focus({ preventScroll: true });
+  }
+  tab.addEventListener("click", () => panel.open ? dismiss() : open());
+  close.addEventListener("click", dismiss);
+  panel.addEventListener("close", () => {
+    if (panel.open) return;
+    wrap.classList.remove("open");
+    tab.setAttribute("aria-expanded", "false");
+  });
+  page.addEventListener("keydown", e => {
+    if (e.key !== "Escape" || !panel.open || e.defaultPrevented) return;
+    const dialog = e.target.closest("dialog");
+    if (dialog && dialog !== panel) return;
+    e.preventDefault();
+    dismiss();
+  });
+  if (desktop?.matches && store.get(KEY)) open(false);

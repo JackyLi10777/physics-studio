@@ -1,0 +1,723 @@
+@@ 9 0 1 @@
+const { randomUUID } = require("node:crypto");
+@@ 49 0 1 @@
+  check:       { what: "practice answers checked", perWindow: 60, windowMin: 10, perDay: 600 },
+@@ 116 0 2 @@
+const classesFor = email => db.collection("classes").where("studentEmails", "array-contains", email);
+
+@@ 117 2 3 @@
+async function openAssignmentQuestionIds(email, tx, classes) {
+  const read = ref => tx ? tx.get(ref) : ref.get();
+  classes ??= await read(classesFor(email));
+@@ 122 2 7 @@
+    const assignments = c.ref.collection("assignments");
+    const [open, manual] = await Promise.all([
+      read(assignments.where("dueAt", ">", now)), read(assignments.where("reveal", "==", "manual")),
+    ]);
+    const block = a => (a.get("questionIds") || []).forEach(q => ids.add(q));
+    open.forEach(block);
+    manual.forEach(a => { if (!canReveal(a)) block(a); });
+@@ 137 1 1 @@
+async function loadKeys(questionIds, reader = db) {
+@@ 139 1 1 @@
+  const snaps = refs.length ? await reader.getAll(...refs) : [];
+@@ 163 0 41 @@
+
+// Projecting to a class is different from a student viewing their own receipt.
+// Check the current roster and submissions in one snapshot. Only aggregate
+// choices leave this call, and only when the teacher asks for the chart.
+exports.checkDiscussion = onCall(async (request) => {
+  const user = requireSchoolUser(request);
+  if (!await isTeacher(user.email)) throw new HttpsError("permission-denied", "Teachers only.");
+  const { classId, assignmentId, qid, responses } = request.data || {};
+  if (![classId, assignmentId, qid].every(id => typeof id === "string" && id && !id.includes("/")))
+    throw new HttpsError("invalid-argument", "Choose a class, assignment and question.");
+  return db.runTransaction(async tx => {
+    const [cls, assignment] = await tx.getAll(db.doc(`classes/${classId}`),
+      db.doc(`classes/${classId}/assignments/${assignmentId}`));
+    const held = { open: false };
+    if (!cls.exists || !assignment.exists || !assignment.get("questionIds")?.includes(qid) || !canReveal(assignment)) return held;
+    const early = assignment.get("released") === true;
+    const afterDue = assignment.get("reveal") === "after_due";
+    if (!early && afterDue && !assignment.get("dueAt")) return held;
+    const requireAll = !early && !afterDue;
+    const roster = cls.get("studentEmails") || [];
+    if (requireAll && !roster.length) return held;
+    if (!requireAll && !responses) return { open: true };
+
+    const fields = ["classId", "email"];
+    if (responses) fields.push("responses");
+    const attempts = await tx.get(db.collection("attempts").where("assignmentId", "==", assignmentId).select(...fields));
+    const byEmail = new Map();
+    for (const doc of attempts.docs) {
+      if (doc.get("classId") === classId) byEmail.set(doc.get("email"), doc.get("responses")?.[qid]);
+    }
+    if (requireAll && !roster.every(email => byEmail.has(email))) return held;
+    if (!responses) return { open: true };
+    const counts = {};
+    let blank = 0;
+    for (const choice of byEmail.values()) {
+      if (/^[A-H]$/.test(choice)) counts[choice] = (counts[choice] || 0) + 1;
+      else blank++;
+    }
+    return { open: true, submitted: byEmail.size, counts, blank };
+  }, { readOnly: true });
+});
+@@ 191 1 1 @@
+async function chapterLimit(user, classes) {
+@@ 193 1 1 @@
+  const info = await studentForm(user.email, classes);
+@@ 206 1 116 @@
+// Optional union of books, chapters and subtopics. Old clients still send
+// the individual topic/chapter/subtopic filters (an intersection).
+function readScopes(input = []) {
+  if (!Array.isArray(input) || input.length > 160) throw new HttpsError("invalid-argument", "Choose topics from the list.");
+  const seen = new Map();
+  for (const item of input) {
+    const keys = item && typeof item === "object" ? Object.keys(item) : [];
+    const [k] = keys;
+    if (keys.length !== 1 || !["topic", "chapter", "subtopic"].includes(k) ||
+        typeof item[k] !== "string" || !item[k].trim() || item[k].length > 240)
+      throw new HttpsError("invalid-argument", "Choose topics from the list.");
+    seen.set(k + ":" + item[k], item);
+  }
+  return [...seen.values()];
+}
+
+// Keep a bounded continuation inside the private session. Never store
+// arbitrary caller-supplied values or restore a no-longer-eligible item.
+function recentQuestions(ids, pool) {
+  if (!Array.isArray(ids) || !ids.length) return [];
+  const allowed = new Set(pool);
+  return [...new Set(ids.slice(0, 200))].filter(id => allowed.has(id));
+}
+
+function inScope(q, s) {
+  if (s.topic) return q.topic === s.topic;
+  if (s.chapter) return (q.chapters || []).includes(s.chapter);
+  return (q.subtopics || []).includes(s.subtopic);
+}
+
+// Apply only to the eligible pool. Small chapters get a turn before repeating
+// a large chapter, and multi-tagged questions can be drawn only once.
+function drawSet(ids, count, scopes, index, previousIds) {
+  shuffle(ids);
+  // Newest first. A short set may fit only some of the selected topics.
+  // Continue with the least recently covered ones, then cycle through the
+  // rest. A shared question counts towards each topic but takes one place.
+  const age = new Map(previousIds.map((id, i) => [id, i]));
+  const recency = id => age.get(id) ?? age.size;
+  if (age.size) ids.sort((a, b) => recency(a) - recency(b));
+  if (!scopes.length) return { questionIds: ids.slice(-count) };
+  const topicStatus = [];
+  const groups = scopes.map((s, i) => {
+    const pool = ids.filter(id => inScope(index.get(id), s));
+    // A corrected mistake still counts for rotation, even after leaving the draw pool.
+    const last = previousIds.findIndex(id => inScope(index.get(id), s));
+    topicStatus.push(last >= 0 ? "previous" : pool.length ? "waiting" : "unavailable");
+    return { i, pool, last: last < 0 ? age.size : last, used: 0 };
+  });
+  shuffle(groups).sort((a, b) => b.last - a.last);
+  const selected = new Set();
+  while (selected.size < count) {
+    let target;
+    for (const group of groups) {
+      while (group.pool.length && selected.has(group.pool.at(-1))) group.pool.pop();
+      if (group.pool.length && (!target || group.used < target.used)) target = group;
+    }
+    if (!target) break;
+    const id = target.pool.pop();
+    selected.add(id);
+    for (const group of groups) if (group === target || group.pool.includes(id)) group.used++;
+  }
+  for (const group of groups) if (group.used) topicStatus[group.i] = "current";
+  return { questionIds: [...selected], topicStatus };
+}
+
+// A shared question may also belong to chapters outside the student's mix.
+// Only use the chapters represented in this draw, not earlier or waiting ones.
+function issuedChapters(chapter, scopes, status) {
+  if (chapter) return [String(chapter)];
+  if (!scopes?.length || !scopes.every(s => s.chapter)) return;
+  if (scopes.length === 1) return [scopes[0].chapter];
+  if (status?.length === scopes.length)
+    return scopes.filter((_, i) => status[i] === "current").map(s => s.chapter);
+}
+
+// Name a mixed draft by the material actually drawn. A topic that had no
+// eligible questions must not appear on the dashboard as completed work.
+function practiceTitle(rows, { topic, subtopic, chapter, scopes, topicStatus }, name = "Practice") {
+  if (subtopic) return name + ": " + subtopic;
+  if (topic && !chapter && !scopes.length) return name + ": " + topic;
+  const selected = issuedChapters(chapter, scopes, topicStatus);
+  const ids = (selected || [...new Set(rows.flatMap(q => q.chapters))]).sort((a, b) => String(a).localeCompare(String(b), "en", { numeric: true }));
+  if (!ids.length) return name;
+  // A chapter count alone makes two different sets indistinguishable in history.
+  // Keep each elective series separate and never span a chapter that was not drawn.
+  if (ids.length > 3 && ids.every(id => /^[AW]?\d+$/.test(id))) {
+    const ranges = [];
+    for (const id of ids) {
+      const series = String(id).match(/^[AW]?/)[0];
+      const n = Number(String(id).slice(series.length));
+      const last = ranges.at(-1);
+      if (last && last.series === series && last.end + 1 === n) last.end = n;
+      else ranges.push({ series, start: n, end: n });
+    }
+    const prefix = { "": "Ch ", A: "B6 Ch ", W: "B7 Ch " };
+    return name + ": " + ranges.map(({ series, start, end }, i) =>
+      (series === ranges[i - 1]?.series ? "" : prefix[series]) + (start === end ? start : start + "–" + end)
+    ).join(", ");
+  }
+  const labels = ids.map(id => /^[AW]\d+$/.test(id)
+    ? `B${id[0] === "A" ? 6 : 7} Ch ${id.slice(1)}` : "Ch " + id);
+  return name + ": " + labels.join(" + ");
+}
+
+// One read for book, chapters, subtopics and skills. A missing index needs
+// the older document fallback, but an empty index has no active questions.
+async function questionIndex() {
+  const idx = await db.doc("meta/questionIndex").get();
+  if (idx.exists && typeof idx.get("data") === "string") {
+    try { return JSON.parse(idx.get("data")); } catch { return null; }
+  }
+  return idx.exists ? idx.get("questions") : null;
+}
+
+/** Start a practice set: random questions, optionally limited to selected topics and a skill,
+@@ 211 1 2 @@
+  const { topic, subtopic, chapter, skill, excludeId } = request.data || {};
+  const scopes = readScopes(request.data?.scopes);
+@@ 215 2 0 @@
+@@ 218 4 1 @@
+  const ix = await questionIndex();
+@@ 232 0 1 @@
+  const available = e => e.id !== excludeId && !blocked.has(e.id);
+@@ 237 2 1 @@
+    .filter(available).map((e) => e.id);
+@@ 244 2 13 @@
+  const previousIds = recentQuestions(request.data?.previousIds, pool);
+  const draw = drawSet(pool, count, scopes, scopes.length ? new Map(entries.map(e => [e.id, e])) : null, previousIds);
+  const { questionIds } = draw;
+  if (!questionIds.length) {
+    // A one-question follow-up can offer its parent chapter. Never widen a
+    // draw silently or create a session until the student chooses that scope.
+    const alternative = request.data?.suggestChapter;
+    if (subtopic && excludeId && typeof alternative === "string" && alternative &&
+        entries.some(e => available(e) && e.chapters.includes(alternative))) {
+      return { suggestedChapter: alternative };
+    }
+    throw new HttpsError("not-found", "No questions match that choice yet.");
+  }
+@@ 247 0 2 @@
+  const chosen = new Set(questionIds);
+  const title = practiceTitle(entries.filter(e => chosen.has(e.id)), { topic, subtopic, chapter, scopes, topicStatus: draw.topicStatus });
+@@ 248 1 1 @@
+    uid: user.uid, email: user.email, mode: "practice", title,
+@@ 250 1 3 @@
+    ...(previousIds.length ? { previousIds } : {}),
+    ...(scopes.length ? { scopes } : {}), ...(typeof excludeId === "string" ? { excludeId } : {}),
+    minLikes: minLikes || null, ...draw, requestedCount: count, submitted: false, createdAt: FieldValue.serverTimestamp(),
+@@ 252 1 1 @@
+  return { sessionId: ref.id, ...draw, title };
+@@ 255 7 98 @@
+// Progress and redo must agree on which assignments have released their answers.
+// Fetch distinct assignments together instead of waiting on one read per result.
+async function visibleHistory(uid) {
+  const snap = await db.collection("attempts").where("uid", "==", uid).get();
+  const attempts = snap.docs.map(d => ({ ...d.data(), id: d.id })).sort((a, b) =>
+    (a.submittedAt?.toMillis() || 0) - (b.submittedAt?.toMillis() || 0));
+  const path = a => `classes/${a.classId}/assignments/${a.assignmentId}`;
+  const paths = new Set(attempts.filter(a => a.mode === "assignment").map(path));
+  if (!paths.size) return { attempts, visible: attempts, awaiting: [] };
+  const docs = await db.getAll(...[...paths].map(p => db.doc(p)));
+  const now = Date.now();
+  const hidden = new Set(docs.filter(d => d.exists && !canReveal(d, now)).map(d => d.ref.path));
+  const awaiting = docs.filter(d => hidden.has(d.ref.path)).map(d => ({
+    assignmentId: d.id, after: d.get("reveal") === "after_due" ? d.get("dueAt").toMillis() : null,
+  }));
+  return { attempts, visible: attempts.filter(a => a.mode !== "assignment" || !hidden.has(path(a))), awaiting };
+}
+
+// Both My results and Practise use the same two queues. The most recent
+// visible response determines redo. A correction is due for retrieval once,
+// three days later, until the student answers again.
+async function reviewPool(user, visible, { includeProgress = false, path = false, practice = false, fromAttempt, recent } = {}) {
+  // Read keys only for questions in this student's visible result when the
+  // student asks to redo one set. Later visible corrections still count.
+  const source = fromAttempt != null ? visible.find(a => a.id === fromAttempt) : null;
+  if (fromAttempt != null && !source) throw new HttpsError("not-found", "This result is unavailable for practice.");
+  const scope = source && new Set(source.questionIds);
+  const latest = new Map();
+  for (const a of visible) {
+    for (const q of a.questionIds || []) {
+      if (scope && !scope.has(q)) continue;
+      latest.set(q, { response: a.responses?.[q] || "", previous: latest.get(q)?.response, at: a.submittedAt?.toMillis?.() });
+    }
+  }
+  const { answers } = await loadKeys([...latest.keys()]);
+  const wrong = [], revisit = [], upcoming = [];
+  const interval = 3 * 86400000;
+  const cutoff = Date.now() - interval;
+  for (const [id, { response, previous, at }] of latest) {
+    const key = answers[id];
+    if (!key || source?.responses?.[id] === key) continue;
+    if (response !== key) wrong.push(id);
+    else if (previous !== undefined && previous !== key && Number.isFinite(at)) {
+      if (at <= cutoff) revisit.push(id);
+      else if (includeProgress || practice) upcoming.push(id);
+    }
+  }
+  const candidates = [...wrong, ...revisit, ...upcoming];
+  const history = recentQuestions(recent, latest.keys());
+  const ids = includeProgress ? Object.keys(answers) : candidates;
+  if (!ids.length && !path && !practice) return { answers, ix: {}, latest, waiting: [], due: [] };
+  let ix = await questionIndex();
+  const available = path && ix ? new Map() : null;
+  if (!ix && !ids.length) return { answers, ix: {}, latest, waiting: [], due: [] };
+  if (!ix) {
+    practice = false; // The legacy fallback only covers previously attempted questions.
+    ix = {};
+    const lookup = history.length ? [...new Set([...ids, ...history])] : ids;
+    (await db.getAll(...lookup.map(q => db.doc(`questions/${q}`)))).forEach(d => {
+      if (d.exists && d.get("active") !== false) ix[d.id] = { t: d.get("topic"), c: d.get("chapters") || [], s: d.get("subtopics") || [] };
+    });
+  }
+  if (!candidates.length && !available && !practice) return { answers, ix, latest, waiting: [], due: [] };
+  const [blocked, limit, likes] = await Promise.all([
+    openAssignmentQuestionIds(user.email), chapterLimit(user), practice ? likeCounts() : null,
+  ]);
+  const eligible = id => ix[id] && withinLimit(limit, ix[id].c) && !blocked.has(id);
+  if (available) {
+    for (const id of Object.keys(ix)) {
+      if (eligible(id)) for (const c of ix[id].c || []) available.set(String(c), (available.get(String(c)) || 0) + 1);
+    }
+  }
+  // The picker needs the union of overlapping tags. Combine equal filter
+  // values, without sending question IDs, answers or individual like totals.
+  let practiceGroups;
+  if (practice) {
+    const groups = new Map();
+    for (const [id, item] of Object.entries(ix)) {
+      if (!eligible(id)) continue;
+      const band = likes[id] >= 3 ? 3 : likes[id] >= 1 ? 1 : 0;
+      const { t: topic, c: chapters = [], s: subtopics = [], k: skills = [] } = item;
+      const key = JSON.stringify([topic, chapters, subtopics, skills, band]);
+      if (!groups.has(key)) groups.set(key, { topic, chapters, subtopics, skills, band, count: 0 });
+      groups.get(key).count++;
+    }
+    practiceGroups = [...groups.values()];
+  }
+  // Offer the next time only after applying the same restrictions as a live draw.
+  let nextReviewAt;
+  for (const id of upcoming) {
+    if (!eligible(id)) continue;
+    const when = latest.get(id).at + interval;
+    if (!nextReviewAt || when < nextReviewAt) nextReviewAt = when;
+  }
+  return { answers, ix, latest, available, practiceGroups, nextReviewAt, waiting: wrong.filter(eligible), due: revisit.filter(eligible),
+    history: history.filter(eligible) };
+}
+
+@@ 264 1 0 @@
+@@ 266 0 2 @@
+  // Opening Practise loads a summary automatically. Only a real start uses the set allowance.
+  await rateLimit(user, data.preview ? "progress" : "start");
+@@ 267 0 55 @@
+  const { retryIds } = data;
+  if (retryIds !== undefined && (!data.fromAttempt || data.revisit || data.preview ||
+      !Array.isArray(retryIds) || !retryIds.length || retryIds.length > MAX_PRACTICE))
+    throw new HttpsError("invalid-argument", "Choose up to 20 mistakes from one result.");
+  const { visible } = await visibleHistory(user.uid);
+  const scopes = data.preview ? [] : readScopes(data.scopes);
+  const { ix, waiting, due, practiceGroups, nextReviewAt, history = [] } = await reviewPool(user, visible, {
+    fromAttempt: data.fromAttempt, practice: data.preview === true && data.includePractice === true,
+    recent: scopes.length > 1 && !data.fromAttempt && !data.revisit ? data.previousIds : undefined,
+  });
+  if (data.preview) {
+    // For a visible result the student already has its question IDs. Keep the
+    // general picker aggregate-only and never include a response or an answer.
+    if (data.fromAttempt) return { available: waiting.length, retryIds: waiting };
+    // A chapter or book can overlap another selection. Return grouped counts,
+    // never the individual questions or responses, for an exact union in the picker.
+    const byTopic = {}, byChapter = {}, groups = new Map();
+    for (const id of waiting) {
+      const topic = ix[id].t || "Other";
+      const chapters = [...new Set((ix[id].c || []).map(String))].sort();
+      byTopic[topic] = (byTopic[topic] || 0) + 1;
+      for (const c of chapters) byChapter[c] = (byChapter[c] || 0) + 1;
+      const key = JSON.stringify([topic, chapters]);
+      if (!groups.has(key)) groups.set(key, { topic, chapters, count: 0 });
+      groups.get(key).count++;
+    }
+    return { available: waiting.length, revisit: due.length, byTopic, byChapter, groups: [...groups.values()],
+      ...(nextReviewAt && { nextReviewAt }), ...(practiceGroups && { practiceGroups }) };
+  }
+  let pool = data.revisit === true ? due : waiting;
+  // The selection can only narrow the owner's currently eligible mistakes.
+  if (retryIds) pool = pool.filter(id => retryIds.includes(id));
+  if (data.topic) pool = pool.filter(q => ix[q].t === String(data.topic));
+  if (data.chapter && ix) pool = pool.filter((q) => (ix[q].c || []).map(String).includes(String(data.chapter)));
+  const index = scopes.length ? new Map([...pool, ...history].map(id => [id,
+    { topic: ix[id].t, chapters: (ix[id].c || []).map(String), subtopics: ix[id].s }])) : null;
+  const matches = id => scopes.some(s => inScope(index.get(id), s));
+  if (index) pool = pool.filter(matches);
+  const previousIds = history.length ? history.filter(matches) : recentQuestions(data.previousIds, pool);
+  const draw = drawSet(pool, count, scopes, index, previousIds);
+  const { questionIds } = draw;
+  if (!questionIds.length) throw new HttpsError("not-found", data.revisit === true ? "No questions due for review." : "No mistakes to redo for this selection.");
+  let title = data.revisit === true ? "Review from memory" : "Redo my mistakes";
+  if (!data.revisit && (scopes.length || data.topic || data.chapter))
+    title = practiceTitle(questionIds.map(id => ({ chapters: ix[id].c || [] })), { topic: data.topic, chapter: data.chapter, scopes, topicStatus: draw.topicStatus }, title);
+  const ref = await db.collection("sessions").add({
+    uid: user.uid, email: user.email, mode: "mistakes", title, available: pool.length, requestedCount: count, ...(data.revisit === true ? { revisit: true } : {}),
+    ...(previousIds.length ? { previousIds } : {}),
+    ...(data.fromAttempt ? { fromAttempt: data.fromAttempt } : {}),
+    ...(retryIds ? { retryIds: pool } : {}),
+    ...(scopes.length ? { scopes } : {}),
+    topic: data.topic ? String(data.topic) : null, chapter: data.chapter ? String(data.chapter) : null, ...draw, submitted: false, createdAt: FieldValue.serverTimestamp(),
+  });
+  return { sessionId: ref.id, ...draw, available: pool.length, title };
+});
+@@ 268 17 8 @@
+/** The first check commits the student's choice, never an answer key. Re-open
+ * an already checked item without a response to get its current explanation. */
+exports.checkAnswer = onCall(async (request) => {
+  const user = await requireMember(request);
+  await rateLimit(user, "check");
+  const { sessionId, qid, response, assignmentId, classId } = request.data || {};
+  if (assignmentId != null || classId != null || ![sessionId, qid].every(id => typeof id === "string" && id && !id.includes("/")))
+    throw new HttpsError("invalid-argument", "Choose a question from your practice set.");
+@@ 286 16 8 @@
+  const ref = db.doc(`sessions/${sessionId}`);
+  return db.runTransaction(async tx => {
+    const session = await tx.get(ref);
+    if (!session.exists || session.get("uid") !== user.uid || !["practice", "mistakes"].includes(session.get("mode"))
+        || !session.get("questionIds").includes(qid))
+      throw new HttpsError("not-found", "Practice question not found.");
+    if (session.get("submitted") !== false)
+      throw new HttpsError("already-exists", "This practice set was already submitted.");
+@@ 303 16 23 @@
+    const checked = session.get("checkedResponses") || {};
+    const locked = Object.hasOwn(checked, qid);
+    if (!locked && response === undefined)
+      throw new HttpsError("failed-precondition", "This answer has not been checked yet.");
+
+    // Recheck availability even on a retry. A teacher may have assigned
+    // the question or changed the student's class since practice began.
+    const classes = await tx.get(classesFor(user.email));
+    const blocked = await openAssignmentQuestionIds(user.email, tx, classes);
+    if (blocked.has(qid)) throw new HttpsError("failed-precondition", "This question is part of an unreleased assignment.");
+    const limit = await chapterLimit(user, classes);
+    const question = await tx.get(db.doc(`questions/${qid}`));
+    if (!question.exists || !question.get("active") || !withinLimit(limit, question.get("chapters")))
+      throw new HttpsError("failed-precondition", "This question is no longer available for practice.");
+
+    const choice = locked ? checked[qid] : response;
+    const options = question.get("optionKeys") || ["A", "B", "C", "D"];
+    if (!options.includes(choice)) throw new HttpsError("invalid-argument", "Choose one of the available answers.");
+    const { answers, solutions } = await loadKeys([qid], tx);
+    const answer = answers[qid];
+    if (!options.includes(answer)) throw new HttpsError("failed-precondition", "This answer cannot be checked right now.");
+    if (!locked) tx.update(ref, { checkedResponses: { ...checked, [qid]: choice } });
+    return { qid, response: choice, answer, correct: choice === answer, solution: solutions[qid] || null };
+@@ 320 1 0 @@
+@@ 333 1 4 @@
+  const { sessionId, classId, assignmentId } = data;
+  if (!sessionId && !(classId && assignmentId))
+    throw new HttpsError("invalid-argument", "Missing sessionId or classId/assignmentId.");
+  const attemptRef = db.doc(sessionId ? `attempts/practice_${sessionId}` : `attempts/${assignmentId}_${user.uid}`);
+@@ 335 17 33 @@
+  // A teacher may have assigned an item or changed the release rule while
+  // the quiz was open. Read those rules with the receipt, even on a retry.
+  const { meta, submittedAt, result, reveal, revealMode, answers, solutions, checked } = await db.runTransaction(async tx => {
+    // One school receipt time determines both lateness and answer release, including on a retry.
+    const submittedAt = Timestamp.now();
+    let questionIds, meta, sessionRef, checkedResponses, reveal = true, revealMode = "after_submit";
+    if (sessionId) {
+      sessionRef = db.doc(`sessions/${sessionId}`);
+      const s = await tx.get(sessionRef);
+      if (!s.exists || s.get("uid") !== user.uid) throw new HttpsError("not-found", "Practice set not found.");
+      if (s.get("submitted")) throw new HttpsError("already-exists", "This practice set was already submitted.");
+      questionIds = s.get("questionIds");
+      checkedResponses = s.get("checkedResponses");
+      const blocked = await openAssignmentQuestionIds(user.email, tx);
+      if (questionIds.some(id => blocked.has(id))) throw new HttpsError("failed-precondition",
+        "This set now overlaps with an assignment. Return to this tab after the deadline and answer release to submit it.");
+      meta = { mode: "practice", sessionId,
+        title: s.get("title") || (s.get("topic") ? `Practice: ${s.get("topic")}` : "Practice: mixed topics") };
+      const chapters = issuedChapters(s.get("chapter"), s.get("scopes"), s.get("topicStatus"));
+      if (s.get("mode") === "mistakes") meta.kind = "mistakes";
+      else if (chapters?.length === 1) meta.chapter = chapters[0];
+      else if (chapters) meta.practiceChapters = chapters;
+    } else {
+      const [cls, a] = await tx.getAll(db.doc(`classes/${classId}`), db.doc(`classes/${classId}/assignments/${assignmentId}`));
+      if (!cls.exists || !(cls.get("studentEmails") || []).includes(user.email))
+        throw new HttpsError("permission-denied", "You are not in this class.");
+      if (!a.exists) throw new HttpsError("not-found", "Assignment not found.");
+      questionIds = a.get("questionIds");
+      const due = a.get("dueAt");
+      meta = { mode: "assignment", classId, assignmentId, title: a.get("title"),
+        dueAt: due || null, late: !!due && due.toMillis() < submittedAt.toMillis() };
+      reveal = canReveal(a, submittedAt.toMillis());
+      revealMode = a.get("reveal") || "after_submit";
+@@ 353 14 0 @@
+@@ 368 8 12 @@
+    if ((await tx.get(attemptRef)).exists) throw new HttpsError("already-exists",
+      sessionId ? "This practice set was already submitted." : "You have already submitted this assignment.");
+    const responses = cleanResponses(questionIds, data.responses);
+    if (checkedResponses) Object.assign(responses, checkedResponses);
+    const { answers, solutions } = await loadKeys(questionIds, tx);
+    const result = mark(questionIds, responses, answers);
+    if (sessionRef) tx.update(sessionRef, { submitted: true });
+    tx.set(attemptRef, {
+      uid: user.uid, email: user.email, name: user.name, ...meta,
+      questionIds, responses, score: result.score, total: result.total, submittedAt,
+    });
+    return { meta, submittedAt, result, reveal, revealMode, answers, solutions, checked: checkedResponses && responses };
+@@ 380 20 7 @@
+  if (checked) out.responses = checked;
+  if (meta.kind) out.kind = meta.kind;
+  if (meta.mode === "assignment") Object.assign(out, { submittedAt: submittedAt.toMillis(), late: meta.late });
+  try {
+    Object.assign(out, await addPoints(user, submittedAt, meta.mode, {
+      assignmentId: meta.assignmentId, correct: result.score, total: result.total,
+    }));
+@@ 440 2 2 @@
+async function studentForm(email, cls) {
+  cls ??= await classesFor(email).get();
+@@ 455 2 2 @@
+/** Award one activity across every board, with its daily and weekly receipts in the same commit. */
+async function addPoints(user, at, kind, { assignmentId, correct = 0, total = 0, cardId }) {
+@@ 458 1 1 @@
+  if (!info) return kind === "explain" ? { points: 0, reason: "no-form" } : {};
+@@ 460 7 16 @@
+  const { uid, email } = user;
+  const ms = at.toMillis(), keys = periodKeys(ms), day = dayKey(ms), week = keys.week;
+  const activity = db.doc(`activity/${uid}_${day}`);
+  const bonus = db.doc(`checkinBonus/${uid}_${week}`);
+  const assignment = assignmentId ? db.doc(`assignmentPoints/${assignmentId}_${uid}`) : null;
+  const countField = { practice: "sets", assignment: "asg", explain: "cards" }[kind];
+  const points = kind === "explain" ? PTS.explain : setPoints(correct, total);
+
+  return db.runTransaction(async (tx) => {
+    const today = await tx.get(activity);
+    if (kind === "explain") {
+      if (today.get("explain")) return { points: 0, reason: "already-today" };
+      const progress = await tx.get(db.doc(`explainProgress/${uid}`));
+      const chosen = progress.get("today");
+      if (!cardId || chosen?.cardId !== cardId || (chosen.date && chosen.date !== day) || !progress.get("read")?.[cardId])
+        return { points: 0, reason: "not-card-of-the-day" };
+@@ 468 20 29 @@
+    const previous = assignment ? (await tx.get(assignment)).data() : null;
+    const oldKeys = previous?.at ? periodKeys(previous.at.toMillis()) : null;
+    let checkinBonus = 0;
+    if (!today.exists) {
+      const priorDays = await tx.get(db.collection("activity").where("uid", "==", uid).where("week", "==", week).limit(PTS.checkinDays - 1));
+      if (priorDays.size + 1 >= PTS.checkinDays && !(await tx.get(bonus)).exists) checkinBonus = PTS.checkin;
+    }
+
+    tx.set(activity, { uid, email, day, week, [kind]: true, ...(cardId ? { explainCard: cardId } : {}), updatedAt: at }, { merge: true });
+    if (checkinBonus) tx.set(bonus, { uid, week, day, at });
+    if (assignment) tx.set(assignment, { uid, assignmentId, pts: points, correct, total, at });
+
+    // A reset replaces the prior contribution only on boards that included it.
+    // A new week may start in the same month, or a new month in the same week.
+    for (const [period, key] of Object.entries(keys)) {
+      const old = period === "all" || oldKeys?.[period] === key ? previous : null;
+      const counts = { correct: correct - (old?.correct || 0), answered: total - (old?.total || 0) };
+      if (!old) counts[countField] = 1;
+      if (checkinBonus) counts.bonus = 1;
+      const entry = { label, email, pts: FieldValue.increment(points - (old?.pts || 0) + checkinBonus) };
+      for (const [name, n] of Object.entries(counts)) if (n) entry[name] = FieldValue.increment(n);
+      for (const b of boardScopes(info)) {
+        tx.set(db.doc(`leaderboards/${lbDocId(b.id, period, key)}`), {
+          ...b.meta, period, key, updatedAt: FieldValue.serverTimestamp(), scores: { [uid]: entry },
+        }, { merge: true });
+      }
+    }
+    return { points, checkinBonus, ...(previous ? { pointsDelta: points - (previous.pts || 0) } : {}) };
+  });
+@@ 494 12 1 @@
+  return addPoints(user, Timestamp.now(), "explain", { cardId: String(request.data?.cardId || "") });
+@@ 599 1 1 @@
+    if (a.mode === "assignment") asgPts.set(`${a.assignmentId}_${a.uid}`, { uid: a.uid, assignmentId: a.assignmentId, pts, correct: a.score || 0, total: a.total || 0, at: Timestamp.fromMillis(ms) });
+@@ 604 1 2 @@
+    // A teacher reset replaces marks but the original day was still active.
+    if (!a.email || !(a.explain || a.practice || a.assignment)) continue;
+@@ 608 1 1 @@
+    if (a.explain) credit(f, a.uid, a.email, ms, PTS.explain, { cards: 1 });
+@@ 627 1 1 @@
+  for (const [id, v] of asgPts) await db.doc(`assignmentPoints/${id}`).set(v);
+@@ 650 0 21 @@
+// A resubmission reuses the same document ID. A second teacher tab must
+// only clear the receipt it displayed, even if the transaction is retried.
+exports.resetSubmission = onCall(async request => {
+  const user = requireSchoolUser(request);
+  const { attemptId, submittedAt } = request.data || {};
+  if (typeof attemptId !== "string" || !attemptId || attemptId.includes("/") || !Number.isFinite(submittedAt))
+    throw new HttpsError("invalid-argument", "Refresh the results and choose a submission.");
+  const ref = db.doc(`attempts/${attemptId}`);
+  return db.runTransaction(async tx => {
+    const teacher = await tx.get(db.doc(`teachers/${user.email}`));
+    if (!teacher.exists) throw new HttpsError("permission-denied", "Teachers only.");
+    const receipt = await tx.get(ref);
+    if (!receipt.exists) return { status: "missing" };
+    if (receipt.get("mode") !== "assignment")
+      throw new HttpsError("invalid-argument", "Choose an assignment submission.");
+    if (receipt.get("submittedAt")?.toMillis() !== submittedAt) return { status: "changed" };
+    tx.delete(ref);
+    return { status: "reset" };
+  });
+});
+
+@@ 661 1 1 @@
+  let reveal = true, revealMode = "after_submit", due = at.get("dueAt");
+@@ 664 1 5 @@
+    if (a.exists) {
+      reveal = canReveal(a);
+      revealMode = a.get("reveal") || "after_submit";
+      due = a.get("dueAt");
+    }
+@@ 669 1 11 @@
+                 dueAt: due ? due.toMillis() : null };
+  if (at.get("mode") === "assignment") {
+    base.submittedAt = at.get("submittedAt")?.toMillis?.() ?? null;
+    base.late = !!at.get("late");
+  }
+  // Only the owner's tab can reconcile its draft with a confirmed receipt.
+  if (at.get("uid") === user.uid) {
+    if (at.get("assignmentId")) base.assignmentId = at.get("assignmentId");
+    if (at.get("sessionId")) base.sessionId = at.get("sessionId");
+    if (at.get("kind") === "mistakes") base.kind = "mistakes";
+  }
+@@ 672 1 4 @@
+  const current = mark(questionIds, at.get("responses") || {}, answers);
+  const complete = questionIds.every(id => answers[id]);
+  return { ...base, answers, solutions, correct: current.correct,
+    ...(!complete ? { incompleteKey: true } : current.score !== base.score ? { currentScore: current.score } : {}) };
+@@ 724 4 0 @@
+@@ 729 0 37 @@
+  return db.runTransaction(async tx => {
+    const at = await tx.get(db.doc(`attempts/${String(d.attemptId)}`));
+    if (!at.exists || at.get("uid") !== user.uid) throw new HttpsError("not-found", "Result not found.");
+    const qids = at.get("questionIds") || [];
+    if (!qids.includes(qid)) throw new HttpsError("invalid-argument", "That question is not in this set.");
+    let classIds = [];
+    if (at.get("mode") === "assignment") {
+      if (at.get("submittedAt")?.toMillis() !== d.submittedAt)
+        throw new HttpsError("failed-precondition", "This submission changed. Open the latest result before sending.");
+      classIds = [at.get("classId")];
+      const a = await tx.get(db.doc(`classes/${at.get("classId")}/assignments/${at.get("assignmentId")}`));
+      if (kind === "explain" && (!a.exists || !canReveal(a))) {
+        throw new HttpsError("failed-precondition", "You can ask for an explanation once the solutions are shown.");
+      }
+    } else {
+      const cls = await tx.get(db.collection("classes").where("studentEmails", "array-contains", user.email));
+      classIds = cls.docs.map((c) => c.id);
+    }
+    const current = await tx.get(ref);
+    if (feedbackRevision(current) !== (d.revision ?? null)) return { changed: true };
+    if (d.remove) {
+      if (current.get("status") !== "open") return { changed: true };
+      tx.delete(ref);
+      return { feedback: null };
+    }
+    const fb = {
+      kind, uid: user.uid, email: user.email, name: user.name, qid, qnum: qids.indexOf(qid) + 1,
+      attemptId: at.id, mode: at.get("mode") || "practice", assignmentId: at.get("assignmentId") || null,
+      title: at.get("title") || "", classIds,
+      type: kind === "error" ? (FEEDBACK_TYPES.includes(d.type) ? d.type : "other") : null,
+      note: String(d.note || "").trim().slice(0, 500),
+      revision: randomUUID(), status: "open", createdAt: FieldValue.serverTimestamp(),
+    };
+    tx.set(ref, fb);
+    return { feedback: { kind, type: fb.type, note: fb.note, status: "open", revision: fb.revision } };
+  });
+});
+@@ 730 11 38 @@
+// A withdrawn and recreated question reuses its document ID. A revision identifies the message actually seen.
+function feedbackRevision(snapshot) {
+  return snapshot.exists ? snapshot.get("revision") || "legacy" : null;
+}
+
+exports.handleFeedback = onCall(async request => {
+  const user = requireSchoolUser(request);
+  const { items, status, reply = null } = request.data || {};
+  if (!Array.isArray(items) || !items.length || items.length > 50 ||
+      items.some(item => !item || typeof item.id !== "string" || !item.id || item.id.includes("/")) ||
+      new Set(items.map(item => item.id)).size !== items.length || !["open", "done", "dismissed"].includes(status))
+    throw new HttpsError("invalid-argument", "Choose valid requests.");
+  if (reply !== null && (items.length !== 1 || status === "open" || typeof reply !== "string" || reply.length > 300))
+    throw new HttpsError("invalid-argument", "Reply to one student using up to 300 characters.");
+
+  return db.runTransaction(async tx => {
+    const teacher = await tx.get(db.doc(`teachers/${user.email}`));
+    if (!teacher.exists) throw new HttpsError("permission-denied", "Teachers only.");
+    const docs = await tx.getAll(...items.map(item => db.doc(`feedback/${item.id}`)));
+    const changed = [];
+    const revision = randomUUID();
+    for (const [i, item] of docs.entries()) {
+      if (!item.exists || feedbackRevision(item) !== items[i].revision) {
+        changed.push(item.id);
+        continue;
+      }
+      const f = item.data();
+      if ((status === "dismissed" && f.kind !== "error") || (status === "done" && reply && f.kind !== "explain"))
+        throw new HttpsError("invalid-argument", "Choose the matching action.");
+      // A private reply can only appear on the original result.
+      if (reply && f.kind === "explain") {
+        const attempt = await tx.get(db.doc(`attempts/${f.attemptId}`));
+        if (!attempt.exists || attempt.get("uid") !== f.uid ||
+            (f.mode === "assignment" && attempt.get("submittedAt")?.toMillis() > f.createdAt?.toMillis()))
+          return { changed: [item.id] };
+      }
+      tx.update(item.ref, { revision, status, reply, handledBy: status === "open" ? null : user.email,
+        handledAt: status === "open" ? null : FieldValue.serverTimestamp() });
+@@ 742 14 2 @@
+    return { changed, revision };
+  });
+@@ 769 5 3 @@
+  const { attempts: atts, visible, awaiting } = await visibleHistory(user.uid);
+  const out = { awaiting, sets: atts.length, practice: 0, mistakes: 0, assignments: 0, week: 0, hidden: atts.length - visible.length, answered: 0, correct: 0,
+                byBook: [], byChapter: [], completedChapters: [], wrongNow: 0, revisit: 0, lastAt: atts.length ? tms(atts[atts.length - 1].submittedAt) : null };
+@@ 777 5 20 @@
+  }
+  const path = request.data?.path === true;
+  if (!visible.length && !path) return out;
+  const { answers, ix, latest, waiting, due, nextReviewAt, available } = await reviewPool(user, visible, { includeProgress: true, path });
+  if (available) out.availableByChapter = Object.fromEntries(available);
+  // Results already reads this student's released history. Share only the
+  // change in counts, never the question IDs, responses or answer keys.
+  if (request.data?.results === true) {
+    const ready = new Set(waiting);
+    out.corrections = [];
+    for (const a of visible.slice(-200)) {
+      const ids = a.questionIds || [];
+      if (a.score === a.total || !ids.every(id => answers[id])) continue;
+      const missed = ids.filter(id => a.responses?.[id] !== answers[id]);
+      if (missed.length !== a.total - a.score) continue; // Key or scoring changed.
+      const corrected = missed.filter(id => latest.get(id)?.response === answers[id]).length;
+      const available = missed.filter(id => ready.has(id)).length;
+      if (corrected || available < missed.length) out.corrections.push({
+        attemptId: a.id, submittedAt: tms(a.submittedAt), corrected, available,
+      });
+@@ 783 1 0 @@
+@@ 785 13 4 @@
+  out.wrongNow = waiting.length;
+  out.revisit = due.length;
+  if (nextReviewAt) out.nextReviewAt = nextReviewAt;
+  const book = new Map(), ch = new Map(), completed = new Set();
+@@ 800 1 9 @@
+    // Completion means finishing a focused set, independently of the score.
+    const ids = a.questionIds || [];
+    if (a.mode === "practice" && !a.kind && ids.length && ids.every(q => a.responses?.[q])) {
+      // Older attempts have no stored focus. Look for a tag common to the whole set.
+      const candidates = a.chapter ? [a.chapter] : a.practiceChapters || ix[ids[0]]?.c || [];
+      const chapter = candidates.find(c => ids.every(q => ix[q]?.c?.includes(c)));
+      if (chapter) completed.add(String(chapter));
+    }
+    for (const q of ids) {
+@@ 802 1 0 @@
+@@ 811 0 1 @@
+  out.completedChapters = [...completed];
+@@ 812 2 0 @@

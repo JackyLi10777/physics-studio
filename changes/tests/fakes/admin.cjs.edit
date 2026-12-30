@@ -1,0 +1,24 @@
+@@ 36 4 23 @@
+// Give concurrent test clients a serial transaction order, as Firestore does.
+// This fake does not simulate contention retries.
+let committed = Promise.resolve();
+function runTransaction(fn) {
+  const result = committed.then(async () => {
+    const ops = [];
+    const out = await fn({
+      get(r) {
+        if (ops.length) throw new Error("Transaction reads must precede writes");
+        return r.get();
+      },
+      getAll(...refs) { return Promise.all(refs.map(r => this.get(r))); },
+      set: (r, d, o) => ops.push(() => r.set(d, o)),
+      update: (r, d) => ops.push(() => r.update(d)),
+      delete: r => ops.push(() => r.delete()),
+    });
+    for (const op of ops) await op();
+    return out;
+  });
+  committed = result.catch(() => {});
+  return result;
+}
+const db = { collection: (p) => collRef(p), doc: (p) => docRef(p), getAll: async (...refs) => Promise.all(refs.map((r) => r.get())), runTransaction };

@@ -1,0 +1,128 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <meta name="color-scheme" content="light dark">
+  <link rel="icon" href="/favicon.svg">
+  <script>
+    let theme;
+    try { theme = localStorage.getItem('theme'); } catch {}
+    const system = matchMedia('(prefers-color-scheme:dark)');
+    function applyTheme() {
+      document.documentElement.dataset.theme = theme === 'dark' || (theme !== 'light' && system.matches) ? 'dark' : 'light';
+    }
+    applyTheme();
+    system.addEventListener('change', applyTheme);
+    window.addEventListener('pageshow', () => {
+      try { theme = localStorage.getItem('theme'); } catch {}
+      applyTheme();
+    });
+  </script>
+  <title>Physics Studio · Local demo</title>
+  <style>
+    @font-face{font-family:Nunito;src:url(/js/vendor/nunito-500.woff2);font-weight:500;font-display:swap}
+    @font-face{font-family:Nunito;src:url(/js/vendor/nunito-700.woff2);font-weight:700;font-display:swap}
+    @font-face{font-family:Nunito;src:url(/js/vendor/nunito-900.woff2);font-weight:900;font-display:swap}
+    :root{--paper:#fff;--ink:#10294d;--muted:#516784;--link:#075abb;--rule:#cfdfef;--hover:#edf6ff;--hero:#104fb2}
+    :root[data-theme=dark]{color-scheme:dark;--paper:#0f1726;--ink:#ecf3ff;--muted:#aec3dc;--link:#95cdff;--rule:#2e435f;--hover:#1c3455;--hero:#153d80}
+    *{box-sizing:border-box}
+    body{margin:0;background:var(--paper);color:var(--ink);font:500 1.05rem/1.45 Nunito,system-ui,sans-serif}
+    main{width:min(56rem,91%);margin:clamp(1rem,8vh,5rem) auto 2rem}
+    h1,h2,p{margin:0}
+    h1,h2{font-weight:900;line-height:1.15;letter-spacing:-.025em}
+    h1{font-size:clamp(2rem,5vw,3.25rem)}
+    h2{font-size:1.25rem;margin-bottom:.7rem;color:var(--ink)}
+    a{font-weight:700;color:var(--link);text-underline-offset:.18em}
+    a:focus-visible{outline:3px solid currentColor;outline-offset:4px}
+    header{display:grid;grid-template-columns:minmax(0,1fr) 30%;align-items:center;column-gap:1rem;
+      background:var(--hero);color:white;padding:clamp(1.15rem,4vw,2.8rem);border-radius:1.6rem}
+    header p{margin-top:.5rem;font-size:1.12rem;text-wrap:balance}
+    picture{grid-area:1/2/3/3}
+    picture{aspect-ratio:1;background:center/contain no-repeat url(/js/vendor/physics-guide.png)}
+    [data-theme=dark] picture{background-image:url(/js/vendor/physics-guide-dark.png)}
+    nav{display:flex;align-self:start;flex-wrap:wrap;gap:1rem;margin-top:1.5rem;padding-bottom:.25rem}
+    nav a{border-radius:.95rem;min-height:3.25rem;text-decoration:none;display:grid;place-items:center;
+      padding:.65rem 1.4rem;font-weight:900;font-size:1.08rem;box-shadow:0 4px 0 #092f73}
+    nav a:first-child{background:white;color:#0d439c}
+    nav a:last-child{background:#174288;color:white;border:2px solid #b1d9ff}
+    nav a:focus-visible{outline-color:white}
+    nav a:active{transform:translateY(3px);box-shadow:0 1px 0 #092f73}
+    .paths{margin:2rem .5rem;display:grid;grid-template-columns:1fr 1fr}
+    section:first-child{padding-right:2rem}
+    section+section{border-left:1px solid var(--rule);padding-left:2rem}
+    section a{padding:.8rem .15rem;min-height:3rem;display:flex;align-items:center;justify-content:space-between;
+      gap:.6rem;text-decoration:none;border-top:1px solid var(--rule)}
+    section a::after{content:"";flex:none;width:.45rem;height:.45rem;
+      border:solid currentColor;border-width:2px 2px 0 0;transform:rotate(45deg);margin-right:.45rem}
+    @media (hover:hover){
+      section a:hover{background:var(--hover)}
+      nav a:hover{text-decoration:underline}
+    }
+    footer{border-top:1px solid var(--rule);padding:1.3rem .5rem 0;color:var(--muted);font-size:.94rem}
+    footer p+p{margin-top:.35rem}
+    @media (max-width:47rem){
+      main{margin-top:1rem}
+      header{grid-template-columns:minmax(0,1fr) 28%;column-gap:.35rem;border-radius:1.3rem}
+      header p{font-size:1rem}
+      picture{grid-area:1/2}
+      nav{grid-column:1/-1;gap:.75rem;margin-top:1rem}
+      nav a{flex:1 1 9rem;padding-inline:.5rem;font-size:1rem}
+      section:first-child{padding-right:1rem}
+      section+section{padding-left:1rem}
+    }
+    footer a{display:inline-block}
+    @media(max-width:36rem){
+      .paths{grid-template-columns:minmax(0,1fr);gap:1.25rem;margin:1.5rem .4rem}
+      section:first-child,section+section{border:none;padding:0}
+      h1{font-size:clamp(1.68rem,6.6vw,2.1rem)}
+      h2{font-size:1.12rem;margin-bottom:.45rem}
+      section a{font-size:1rem;min-height:2.8rem;padding:.65rem .1rem}
+      header p{font-size:.95rem}
+      footer{padding-top:1rem}
+    }
+    @media(max-width:23rem){
+      header{grid-template-columns:minmax(0,1fr) 32%;padding:.9rem}
+      nav{gap:.5rem}
+      nav a{flex-basis:7rem;font-size:.88rem;padding-inline:.2rem}
+      h1{font-size:1.5rem}
+    }
+  </style>
+</head>
+<body>
+  <main>
+    <header>
+      <div>
+        <h1>Physics Studio</h1>
+        <p>Try a fictional class with AI sample questions.</p>
+      </div>
+      <picture aria-hidden="true"></picture>
+      <nav aria-label="Choose a role">
+        <a href="/?as=student#/">Try as student</a>
+        <a href="/?as=teacher#/t">Try as teacher</a>
+      </nav>
+    </header>
+    <div class="paths">
+      <section>
+        <h2>Student shortcuts</h2>
+        <a href="/?as=student#/assignments">Check assignments</a>
+        <a href="/?as=student#/practise/topics">Mix topics across units</a>
+        <a href="/?as=student#/experiments/launch">Compare two launches</a>
+        <a href="/?as=student#/practise/mistakes">Revisit mistakes</a>
+      </section>
+      <section>
+        <h2>Teacher shortcuts</h2>
+        <a href="/?as=teacher#/t/results/demo/optics">Release answers</a>
+        <a href="/?as=teacher#/t/results/demo/warmup">Review class results</a>
+        <a href="/?as=teacher#/t/assign/demo">Set an assignment for 4A</a>
+        <a href="/?as=teacher#/t/paper/demo/warmup">Preview a paper</a>
+      </section>
+    </div>
+    <footer>
+      <p>This demo runs only on your computer. Restart the local server to reset the class.</p>
+      <p>Based on my physics teacher’s project, <a href="https://github.com/syssch/physics" target="_blank" rel="noreferrer">SYSS Physics Practice</a>.</p>
+    </footer>
+  </main>
+</body>
+</html>

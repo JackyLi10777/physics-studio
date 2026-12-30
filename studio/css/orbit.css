@@ -1,0 +1,25 @@
+.orbit-lab { font-variant-numeric: tabular-nums; }
+.experiment .orbit-model svg { height: auto; max-height: clamp(12rem, 28dvh, 20rem); }
+.experiment .orbit-model text { fill: var(--card); font: 700 17px system-ui, sans-serif; }
+.orbit-radius, .orbit-predict { display: grid; grid-template-columns: repeat(3, 1fr); gap: .4rem; margin: .5rem 0 1rem; }
+.orbit-predict { grid-template-columns: 1fr 2fr 1fr; }
+.orbit-lab .btn { min-height: 44px; padding-inline: .35rem; }
+.orbit-radius [aria-pressed="true"] { background: var(--accent-soft); color: var(--accent); border-color: currentColor; box-shadow: inset 0 0 0 1px; }
+.inquiry .orbit-lab p { margin-block: .35rem; }
+.inquiry:has(.orbit-lab) { max-height: calc(100dvh - 1.25rem); }
+.orbit-lab table { width: 100%; border-collapse: collapse; }
+.orbit-lab :is(th, td) { text-align: right; padding: .2rem; border-bottom: 1px solid var(--line); }
+.orbit-lab th:first-child { text-align: left; font-weight: 500; }
+.orbit-lab td { color: var(--measure); }
+@media (min-width: 700px) {
+  .inquiry:has(.orbit-lab) { width: min(50rem, calc(100% - 2rem)); }
+  .orbit-lab { display: grid; grid-template-columns: 1fr 1fr; align-items: start; gap: 1rem; }
+  .experiment .orbit-model svg { max-height: 55dvh; }
+  .orbit-model { position: sticky; top: 0; }
+}
+@media (max-width: 400px) {
+  .inquiry:has(.orbit-lab) h3 { font-size: 1.05rem; margin: .45rem 0; }
+  .orbit-radius, .orbit-predict { margin-block: .35rem; }
+  .experiment .orbit-model svg { margin-block: .35rem; }
+  .orbit-lab, .orbit-lab .btn, .inquiry .orbit-lab p { font-size: .875rem; }
+}

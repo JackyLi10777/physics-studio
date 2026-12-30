@@ -1,0 +1,116 @@
+/* Keep the question count and start action visible while browsing the syllabus. */
+html:has(.mix-practice[open]) { overflow:hidden; }
+.mix-practice[open] { gap:.65rem; }
+.mix-practice header { justify-content:start; }
+.mix-practice header h2 { flex:auto; font-size:1.55rem; font-weight:800; }
+.mix-practice .linkbtn.mix-back { width:44px; margin-left:-.65rem; font-size:2rem; line-height:1; color:var(--fg); text-decoration:none; }
+.mix-practice input[type=search] { min-height:44px; padding-inline:.85rem; }
+.mix-practice .mix-list { flex:auto; min-height:5rem; }
+.mix-practice .mix-option:not(.depth-0) { border-bottom:1px solid var(--line); }
+.mix-practice .mix-option label input { order:2; margin-left:auto; width:1.28rem; height:1.28rem; }
+.mix-practice .mix-option label.mix-whole { order:3; }
+.mix-practice label:has(.mix-count:not([hidden])) input { margin-left:0; }
+.mix-practice .depth-0:has(input[hidden]) .mix-count { display:none; }
+.mix-practice .mix-count { min-width:2ch; text-align:right; font-size:.9rem; }
+.mix-practice .mix-hint .linkbtn { margin-left:.65rem; min-height:2rem; }
+.mix-length strong small { display:block; color:var(--muted); font-weight:550; font-variant-numeric:tabular-nums; }
+.mix-practice .mix-option .mix-whole input { margin:0; }
+.mix-practice .mix-option .mix-expand { order:-1; }
+.mix-practice .mix-option.depth-1 label { padding:.6rem .75rem .6rem 0; min-height:48px; font-weight:580; }
+.mix-practice .mix-option.depth-0 { color:var(--muted); }
+.mix-practice .mix-option:has(:checked) { background:transparent; }
+.mix-practice .mix-option:has(:checked) label { color:var(--fg); }
+.mix-length, .mix-length > div { display:flex; align-items:center; justify-content:space-between; }
+.mix-length > div { border:1px solid var(--line); border-radius:.65rem; }
+.mix-length button { width:44px; height:42px; color:var(--fg); font:inherit; font-size:1.4rem; border:none; background:none; cursor:pointer; }
+.mix-length button:disabled { color:var(--muted); cursor:default; }
+.mix-length select {
+  width:4.25rem; min-height:44px; padding:0 .28rem; border:0; border-radius:0;
+  background-color:var(--accent-soft); color:var(--fg); text-align:center;
+  font-variant-numeric:tabular-nums; font-size:1.15rem; font-weight:750; cursor:pointer;
+}
+.mix-length select:disabled { cursor:default; }
+.mix-practice footer { gap:.35rem; border-top:1px solid var(--line); }
+.mix-practice footer .mix-start { width:100%; min-height:50px; font-size:1.08rem; font-weight:750; }
+.mix-practice .mix-hint { width:100%; color:var(--muted); }
+.mix-hint:empty, .redo-topics:empty { display:none; }
+.practice-page .unfinished { margin-bottom:0; }
+.practice-page .resume-set { border-bottom:0; }
+.practice-page .resume-set + .resume-set { border-top:1px solid var(--line); }
+.review-summary { display:flex; justify-content:space-between; align-items:center; gap:.5rem; }
+.review-summary p:has(button) { display:flex; flex-wrap:wrap; align-items:center; gap:.6rem; }
+.review-summary p .btn { min-height:44px; }
+.practice-page .mistakes .muted { font-weight:650; font-size:1.08rem; margin:0; }
+.redo-topics { margin-top:1.25rem; }
+.practice-page .mistakes { padding-block:1rem; }
+.practice-page .mistakes .practice-controls { margin-top:.65rem; }
+.redo-topics button { display:flex; width:100%; align-items:center; gap:.85rem; border:0; border-bottom:1px solid var(--line); background:none; color:var(--fg); padding:.75rem .25rem; min-height:60px; font:inherit; cursor:pointer; text-align:left; }
+.redo-topics button:is(:hover,:focus-visible) { background:var(--accent-soft); }
+.redo-topics strong { flex:1; }
+.redo-topics .subject-icon { flex:none; }
+.redo-topics small { display:block; font-size:.79rem; font-weight:500; color:var(--muted); }
+.redo-topics button span:last-child { font-size:1.5rem; }
+.results-page .result-filters { gap:.2rem; border:1px solid var(--line); border-radius:.8rem; padding:.22rem; }
+.results-page .result-filters .linkbtn { flex:auto; color:var(--fg); font-weight:650; border-radius:.6rem; border:none; padding:.25rem .8rem; min-height:40px; }
+.results-page .result-filters [aria-pressed=true] { background:#175fd2; color:white; }
+.results-page .history .result-day { display:block; color:var(--muted); margin:.35rem 0 .6rem; }
+.results-page .history tr:has(.result-day) td:not(:first-child) { vertical-align:bottom; }
+.results-page .history a { font-weight:720; color:var(--fg); font-size:1.08rem; }
+@media(max-width:620px) {
+  .mix-dialog.mix-practice { width:100%; height:100dvh; max-height:100dvh; padding: max(.6rem,env(safe-area-inset-top)) 1rem max(.8rem,env(safe-area-inset-bottom)); border-radius:0; border:none; }
+  .mix-practice footer .linkbtn { font-size:.87rem; }
+  .results-page .result-filters { width:100%; }
+  .results-page .result-filters .linkbtn { padding-inline:.4rem; }
+}
+
+.results-page .jump-topics { min-height:44px; font-weight:680; text-decoration:none; }
+.results-page .areas2 { scroll-margin-top:6rem; }
+.results-page .history thead { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); }
+.results-page .history td:nth-child(2) { font-size:1.15rem; font-weight:750; }
+.mix-practice .linkbtn { text-decoration:none; font-weight:620; }
+.mix-practice .mix-selected { color:var(--muted); }
+.mix-practice .mix-selected:enabled { color:var(--accent); }
+/* Short, narrow viewports need space for the choices even while searching. */
+@media (max-width:559px) and (max-height:550px) {
+  .mix-dialog.mix-practice[open] {
+    display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr);
+    grid-template-rows:auto auto minmax(6rem,1fr) auto auto auto auto;
+    padding-block:max(.25rem,env(safe-area-inset-top)) max(.5rem,env(safe-area-inset-bottom)); gap:.125rem .5rem;
+  }
+  .mix-practice > footer { display:contents; }
+  .mix-practice :is(header,input[type=search],.mix-list,.mix-hint) { grid-column:1/-1; }
+  .mix-practice .mix-list { grid-row:3; height:auto; min-height:0; overscroll-behavior-y:auto; }
+  .mix-practice:has(.mix-all:not([hidden])) input[type=search] { grid-area:2/1; min-width:0; }
+  .mix-practice .mix-all { grid-area:2/2; margin:0; font-size:.85rem; line-height:1.2; }
+  .mix-practice .mix-length { grid-area:7/1; flex-direction:column; justify-content:center; }
+  .mix-practice .mix-length span:has(+ small:not(:empty)) { display:none; }
+  .mix-practice .mix-length strong, .mix-practice .mix-length small { font-size:.8rem; }
+  .mix-practice .mix-length select { width:3rem; font-size:1rem; }
+  .mix-practice footer .mix-start { grid-area:7/2; align-self:end; min-height:46px; padding:.2rem; font-size:.9rem; }
+  .mix-practice .mix-selected { grid-area:4/1; }
+  .mix-practice .mix-done { grid-area:4/2; }
+  .mix-practice .mix-hint { grid-row:5; font-size:.85rem; }
+  .mix-practice .mix-hint + .mix-hint { grid-row:6; }
+  .mix-practice .mix-hint .linkbtn { margin:0; }
+}
+@media (min-width:560px) and (max-height:500px) {
+  .mix-dialog.mix-practice[open] {
+    display:grid; grid-template-columns:minmax(0,1fr) minmax(16rem,39%);
+    grid-template-rows:auto auto auto minmax(7rem,1fr);
+    width:min(60rem,100%); height:100dvh; max-height:100dvh; border-radius:0;
+    padding:.4rem max(.9rem,env(safe-area-inset-right)) .5rem max(.9rem,env(safe-area-inset-left));
+    gap:.3rem 1.15rem;
+  }
+  .mix-practice > header { grid-column:1/-1; }
+  .mix-practice > input { grid-area:2/1; }
+  .mix-practice .mix-all { grid-area:3/1; }
+  .mix-practice .mix-list { grid-area:4/1; }
+  .mix-practice .mix-length { grid-area:2/2; }
+  .mix-practice > footer { grid-area:3/2/5; align-content:start; overflow:auto; }
+  .mix-practice footer .linkbtn { font-size:.87rem; }
+}
+.practice-page .set-heading { flex-wrap:wrap; }
+.practice-page .set-heading h1 { margin:0 auto 0 0; }
+.practice-page .set-heading .practice-mode button[aria-pressed=false] { display:block; color:var(--accent); border:none; padding:0; font-size:.94rem; min-height:44px; }
+.practice-page .set-heading .practice-mode button[aria-pressed=true] { display:none; }
+.practice-page .set-heading .practice-mode button:hover { text-decoration:underline; }

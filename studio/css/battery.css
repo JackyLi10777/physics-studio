@@ -1,0 +1,46 @@
+.battery-lab { font-variant-numeric: tabular-nums; }
+.experiment .battery-lab svg { max-height: 32dvh; }
+.battery-lab svg text { font: 500 16px system-ui, sans-serif; fill: var(--fg); }
+.battery-lab .level { stroke-width: 3; }
+.battery-loads, .battery-choices { display: flex; gap: .45rem; }
+.battery-choices[hidden], .battery-readings > strong[hidden] { display: none; }
+.battery-lab .btn { flex: 1; padding: .25rem 0; min-height: 44px; }
+.battery-lab .btn[aria-pressed="true"] { color: var(--accent); background: var(--accent-soft); border-color: currentColor; box-shadow: inset 0 0 0 1px currentColor; }
+.battery-meters { border-collapse: collapse; width: 100%; font-size: .95rem; }
+.battery-meters :is(th,td) { padding:.2rem .35rem; text-align:right; }
+.battery-meters th:first-child { text-align:left; white-space:nowrap; }
+.battery-meters thead { color:var(--muted); font-size:.92em; }
+.battery-meters thead th { font-weight:500; vertical-align:bottom; }
+.battery-meters tbody tr:last-child { background:var(--accent-soft); font-weight:650; }
+.battery-meters td { white-space:nowrap; }
+.battery-change { margin-top:.65rem; line-height:1.45; font-size:.95rem; }
+.battery-readings > strong { display: block; margin: .7rem 0 .4rem; }
+.battery-result:not(:empty) { margin-top: .55rem; line-height: 1.45; }
+.battery-result div:first-of-type { margin-block: .3rem; color: var(--measure); font-weight: 700; }
+.inquiry:has(.battery-lab) { max-height: calc(100dvh - 1rem); }
+@media (max-width: 520px) {
+  .battery-lab svg text { font-size: 19px; }
+  .battery-lab .btn { font-size: .9rem; }
+  .battery-loads { gap: .25rem; }
+  .battery-meters { font-size: .9rem; }
+  .battery-meters :is(th,td) { padding-inline:.2rem; }
+  .battery-change { font-size:.9rem; }
+  .battery-result { font-size: .9rem; }
+}
+@media (min-width: 840px) {
+  .inquiry:has(.battery-lab) { width:min(59rem,calc(100% - 2rem)); }
+  .battery-lab {
+    display:grid; grid-template-columns: 1.12fr 1fr;
+    column-gap:1.5rem; align-items:start;
+  }
+  .battery-lab h3 { grid-column:1 / -1; }
+}
+@media (max-width: 839px) and (max-height: 760px) {
+  /* Keep the two points and the calculation together on short screens. */
+  .battery-readings:has(.battery-result:not(:empty)) .battery-change { display: none; }
+}
+@media (max-height: 760px) {
+  .inquiry:has(.battery-lab) { padding-block: .8rem; }
+  .inquiry:has(.battery-lab) footer { margin-top: .45rem; padding-top: .4rem; }
+  .inquiry .battery-lab h3 { margin-top: .6rem; }
+}

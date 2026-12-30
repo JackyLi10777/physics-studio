@@ -1,0 +1,10 @@
+@@ 8 1 1 @@
+import { el, beginView, loading, errMsg, toDate, hkDay } from "./ui.js?v=202612302233";
+@@ 13 2 1 @@
+export { hkDay };
+@@ 51 1 1 @@
+  const showView = beginView();
+@@ 57 1 1 @@
+  } catch (e) { showView(el("section", {}, [el("h1", {}, "Usage statistics"), el("p", { class: "error" }, errMsg(e))])); return; }
+@@ 76 1 1 @@
+  showView(page);

@@ -1,0 +1,108 @@
+.momentum-lab { font-variant-numeric: tabular-nums; }
+.impact-table { width: 100%; border-collapse: collapse; margin-block: .5rem .9rem; }
+.impact-table :is(th, td) { text-align: right; padding: .35rem 0; }
+.impact-table th:first-child { text-align: left; }
+.impact-table thead { color: var(--muted); }
+.impact-table tr:nth-child(3) { border-top: 1px solid var(--line); font-weight: 750; }
+.impact-table tr:nth-child(4) { color: var(--measure); font-weight: 750; }
+.impact-table td { width: 32%; }
+.impact-table tr:nth-child(4) td::after {
+  content: ""; display: block; height: .35rem; margin: .2rem 0 0 auto;
+  width: calc(var(--force) * .9); background: currentColor;
+}
+.rebound label { margin: .35rem 0; gap: .45rem; white-space: nowrap; }
+.rebound input { flex: 1; min-height: 44px; }
+.rebound .momentum-predict { gap: .3rem; }
+.inquiry .rebound h3 { margin-top: .5rem; }
+.inquiry .rebound p { margin-block: .4rem; }
+.rebound .impact-table { margin-block: .3rem; }
+@media (max-width: 420px) {
+  .rebound .impact-table :is(th, td) { padding-block: .23rem; }
+  .rebound .momentum-predict .btn { padding-inline: .12rem; }
+}
+.impact-result details p { margin: .5rem 0; }
+.impact-result details > strong { display: block; margin-top: .45rem; }
+.impact-result .prediction-tools summary { font-size: .95rem; }
+.momentum-track {
+  display: flex;
+  justify-content: space-between;
+  padding-inline: 6%;
+  border-bottom: 2px solid var(--input-line);
+  color: var(--accent);
+  font-weight: 650;
+  text-align: center;
+}
+.momentum-track > :last-child { color: var(--measure); }
+.momentum-track strong {
+  display: block;
+  position: relative;
+  min-width: 6.2rem;
+  margin: .15rem 0 .55rem;
+  padding: .2rem .4rem;
+  border: 2px solid currentColor;
+  border-radius: .3rem;
+  background: color-mix(in srgb, currentColor 6%, transparent);
+}
+.momentum-track strong::before, .momentum-track strong::after {
+  content: "";
+  position: absolute;
+  bottom: -.68rem;
+  width: .65rem;
+  height: .65rem;
+  border-radius: 50%;
+  background: currentColor;
+}
+.momentum-track strong::before { left: .7rem; }
+.momentum-track strong::after { right: .7rem; }
+.momentum-lab label, .momentum-heading, .momentum-predict {
+  display: flex;
+  align-items: center;
+  gap: .8rem;
+}
+.momentum-heading { justify-content: space-between; font-weight: 650; }
+.momentum-heading span { color: var(--muted); font-size: .9rem; }
+.momentum-chart { margin: .25rem 0 .85rem; }
+.momentum-chart > div {
+  display: grid;
+  grid-template-columns: 4em 1fr 3em;
+  align-items: center;
+  gap: .6rem;
+  min-height: 2rem;
+  font-size: .95rem;
+}
+.momentum-chart > :first-child { color: var(--accent); }
+.momentum-chart > :nth-child(2) { color: var(--measure); border-bottom: 1px solid var(--line); }
+.momentum-chart strong { text-align: right; }
+.momentum-chart > div > div {
+  position: relative;
+  align-self: stretch;
+  background: linear-gradient(var(--input-line),var(--input-line)) center / 1px 100% no-repeat;
+}
+.momentum-chart > div > div span {
+  position: absolute;
+  top: calc(50% - 4px);
+  height: 8px;
+  background: currentColor;
+}
+.momentum-chart .to-left, .momentum-chart .to-right {
+  left: 50%;
+  clip-path: polygon(0 22%, calc(100% - 6px) 22%, calc(100% - 6px) 0, 100% 50%, calc(100% - 6px) 100%, calc(100% - 6px) 78%, 0 78%);
+}
+.momentum-chart .to-left { transform-origin: left; transform: scaleX(-1); }
+.momentum-chart .at-rest { left: calc(50% - 4px); min-width: 8px; border-radius: 50%; }
+.momentum-predict .btn { flex: 1; min-height: 44px; padding-inline: .3rem; }
+.momentum-result:not(:empty) { margin-bottom: .55rem; }
+.momentum-result strong { color: var(--measure); }
+.momentum-lab .prediction-tools .btn { min-height: 44px; }
+.momentum-steps p { margin: .5rem 0; }
+.momentum-steps > div { display: flex; flex-wrap: wrap; gap: .4rem; }
+.momentum-steps > div strong { min-width: 3em; }
+.momentum-steps span:first-of-type { min-width: 6.5em; }
+.momentum-steps span:last-child { font-weight: 650; }
+.momentum-steps > div:last-of-type { border-top: 1px solid var(--line); padding-top: .2rem; margin-top: .2rem; }
+@media (max-width: 480px) {
+  .momentum-predict { gap: .4rem; }
+  .momentum-predict .btn { font-size: .9rem; }
+  .momentum-chart > div { font-size: .9rem; }
+  .inquiry:has(.momentum-lab) { max-height: calc(100dvh - 1.25rem); }
+}

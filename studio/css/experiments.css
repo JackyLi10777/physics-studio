@@ -1,0 +1,104 @@
+.prediction-tools { display: flex; flex-wrap: wrap; align-items: start; justify-content: space-between; gap: .3rem; }
+.prediction-tools details[open] { width: 100%; padding-bottom: .6rem; }
+.prediction-tools summary { cursor: pointer; color: var(--accent); font-weight: 700; padding: .6rem 0; min-height: 44px; }
+.lab-link {
+  display: inline-flex; align-items: center; gap: .38rem; min-height: 44px;
+  font-weight: 600; color: var(--accent); white-space: nowrap;
+}
+.lab-link i { font-size: 1.25rem; }
+.lab-library { max-width: 64rem; margin-inline: auto; }
+.lab-title { display:flex; flex-wrap:wrap; align-items:baseline; gap:0 .8rem; }
+.lab-title [role="status"] { font-variant-numeric:tabular-nums; font-size:.94rem; }
+.lab-search input { width:min(100%,28rem); min-height:44px; }
+.lab-heading { display:flex; align-items:center; justify-content:space-between; gap:.5rem; margin-top:1rem; }
+.lab-heading h2 { margin:0; font-size:1.15rem; scroll-margin-top:5rem; }
+.lab-heading .linkbtn { min-height:44px; font-weight:700; }
+.lab-search input { scroll-margin-top:6rem; }
+.lab-library ul { margin:.25rem 0 1rem; }
+.school-sims h3 { font-size:.98rem; color:var(--muted); margin:1.25rem 0 .35rem; }
+.school-sims .sim-link, .chapter-sims .sim-link {
+  display:flex; align-items:center; justify-content:space-between; gap:.65rem;
+  padding:.6rem .25rem; min-height:44px; font-weight:700; text-decoration:none;
+}
+.sim-link i { flex:none; }
+.reading-lab.linkbtn {
+  display:block; min-height:44px; font-weight:700; padding:.55rem 0;
+  text-decoration:none; text-align:left; max-width:100%; white-space:normal;
+}
+.reading-lab.linkbtn:hover { text-decoration:underline; }
+.reading-lab + .chapter-sims { margin-top:0; }
+.chapter-sims { margin:.8rem 0 .4rem; border-top:1px solid var(--line); }
+.chapter-sims > summary { cursor:pointer; min-height:44px; color:var(--accent); font-weight:800; padding:.7rem 0; }
+@media (hover:hover) {
+  .school-sims .sim-link:hover, .chapter-sims .sim-link:hover { background:var(--accent-soft); }
+}
+.lab-library ul {
+  display: grid; gap: 0 clamp(2rem, 5vw, 4rem); padding: 0; list-style: none;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 23rem), 1fr));
+}
+.lab-library li { border-top: 1px solid var(--line); }
+.lab-entry {
+  width: 100%; height: 100%; padding: 1rem .25rem; display: grid; grid-template-columns: 3rem 1fr auto;
+  align-items: center; align-content:start; column-gap: .7rem; text-align: left; font: inherit; color: inherit;
+  background: transparent; border: none; cursor: pointer;
+}
+.lab-library li:has(> .lab-resume) .lab-entry { height:auto; padding-bottom:0; }
+.lab-library li > .lab-resume {
+  display:inline-flex; align-items:center; margin:0 0 .35rem 3.95rem; min-height:44px; font-weight:750;
+}
+.inquiry footer:has(.lab-resume) .linkbtn { min-height:44px; }
+.lab-entry strong { display: block; color: var(--accent); font-size: 1.09rem; }
+.lab-entry small { display: block; font-size: .95rem; margin-top: .16rem; }
+.lab-number {
+  display:grid; justify-items:center; gap:.1rem;
+  color:var(--muted); font-size:.86rem; font-variant-numeric:tabular-nums;
+}
+.lab-number .subject-icon { width:100%; height:auto; }
+:root:not([data-theme=dark]) .lab-number .subject-icon { color:#143968; }
+.lab-entry i { color: var(--accent); }
+.lab-entry:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+@media (hover: hover) { .lab-entry:hover { background: var(--accent-soft); } }
+@media (max-width: 460px) {
+  .lab-entry { column-gap: .35rem; padding: .8rem 0; }
+  .lab-library li > .lab-resume { margin-left:3.35rem; }
+  .lab-link { font-size: .93rem; }
+}
+
+.experiment svg.launch-plot text { font-size: 18px; }
+@media (max-width: 670px) { .experiment svg.launch-plot text { font-size: 25px; } }
+.fringes { font-variant-numeric: tabular-nums; }
+.fringes-label { font-size: .93rem; }
+.fringes-screen {
+  position: relative; height: clamp(3rem, 8dvh, 5rem); margin-block: .4rem 1.25rem;
+  background-color: #090e1b;
+  /* One period of cos², sampled about the central bright fringe. */
+  background-image: linear-gradient(to right, transparent, rgb(var(--light) / .15) 12.5%,
+    rgb(var(--light) / .5) 25%, rgb(var(--light) / .85) 37.5%, rgb(var(--light)) 50%,
+    rgb(var(--light) / .85) 62.5%, rgb(var(--light) / .5) 75%, rgb(var(--light) / .15) 87.5%, transparent);
+  background-position: center; background-size: var(--gap) 100%;
+}
+.fringes-screen.red { --light: 255 67 51; }
+.fringes-screen.blue { --light: 52 163 255; }
+.fringes-screen::after {
+  content: ""; position: absolute; left: 50%; top: calc(100% + 3px);
+  width: var(--gap); height: .6rem; border: 2px solid var(--fg); border-top: 0;
+  box-sizing: border-box;
+}
+.fringes-gap { text-align: center; }
+.fringes-gap strong { color: var(--measure); }
+.fringes-choices { margin: .65rem 0; display: flex; gap: .6rem; }
+.fringes-choices .btn { flex: 1; min-height: 44px; padding: .4rem .55rem; font-size: .97rem; }
+.fringes-choices [aria-pressed=true] { color: var(--accent); background: var(--accent-soft); border-color: currentColor; }
+.fringes-steps {
+  display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr));
+  gap: .6rem 1rem; margin-top: .6rem; font-variant-numeric: tabular-nums; line-height: 1.45;
+}
+.fringes-working div strong { color: var(--measure); }
+.fringes-compare summary { color: var(--accent); padding-block: .55rem; cursor: pointer; }
+.inquiry .fringes-compare p { margin-block: .7rem 0; }
+.inquiry:has(.fringes) { margin-block-start: 2dvh; max-height: 96dvh; }
+@media (max-width: 420px) {
+  .fringes-label { font-size: .87rem; }
+  .inquiry:has(.fringes) p, .fringes-working { font-size: .9rem; }
+  .fringes-choices .btn { font-size: .91rem; }
+}

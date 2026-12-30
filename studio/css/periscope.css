@@ -1,0 +1,22 @@
+.experiment .periscope-lab svg { height: auto; max-height: min(38dvh, 22rem); }
+.periscope-lab svg text { fill: var(--fg); font: 600 17px system-ui, sans-serif; text-anchor: middle; }
+.periscope-lab svg .scope-angle { fill: var(--measure); font-style: italic; }
+.scope-ray { stroke: var(--accent); fill: var(--accent); }
+.scope-tilt { display: flex; gap: .5rem; }
+.scope-tilt .btn { flex: 1; min-height: 44px; padding-inline: .4rem; }
+.scope-tilt .btn[aria-pressed="true"] {
+  color: var(--accent);
+  background: var(--accent-soft);
+  border-color: currentColor;
+  box-shadow: inset 0 0 0 1px currentColor;
+}
+.periscope-lab [role="status"] {
+  display: flex; justify-content: space-between; gap: .35rem; flex-wrap: wrap;
+  margin-block: .5rem; font-size: .95rem; font-variant-numeric: tabular-nums;
+}
+.inquiry .periscope-lab p { margin-block: .65rem; }
+.periscope-lab strong { display: block; color: var(--measure); }
+@media (max-width: 520px) {
+  .inquiry:has(.periscope-lab) { max-height: calc(100dvh - 1.25rem); }
+  .periscope-lab svg text { font-size: 19px; }
+}

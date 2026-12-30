@@ -1,0 +1,232 @@
+@@ 1 0 47 @@
+// Imported worksheets can specify just the ink or the paper. Let plain
+// black or white text inherit the reading surface, including selected rows.
+// Leave deliberately coloured blocks, diagrams and equations alone.
+function adaptPaperText(fragment) {
+  const white = /^(white|#?fff(?:fff)?|rgb\(255, 255, 255\))$/i;
+  const hasImage = node => !["", "none", "initial"].includes(node.style.backgroundImage);
+  const surface = node => node.style.backgroundColor || node.getAttribute("bgcolor");
+  const transparent = value => !value || /^(transparent|rgba\(0, 0, 0, 0\))$/i.test(value);
+  function onBackground(node) {
+    for (let parent = node.parentElement; parent; parent = parent.parentElement) {
+      if (!transparent(surface(parent)) || hasImage(parent)) return true;
+    }
+    return false;
+  }
+  for (const node of fragment.querySelectorAll("[style], font[color], [bgcolor]")) {
+    if (node.closest("svg, math, mark")) continue;
+    const ink = node.style.color || node.getAttribute("color");
+    const paper = surface(node);
+    if (!ink && transparent(paper)) continue;
+    if (ink && !white.test(ink) && !/^(black|#?000(?:000)?|rgb\(0, 0, 0\))$/i.test(ink)) continue;
+    if (!transparent(paper) && !white.test(paper)) continue;
+    if (hasImage(node) || onBackground(node)) continue;
+    if (ink) {
+      node.style.removeProperty("color");
+      node.removeAttribute("color");
+    }
+    if (white.test(paper)) {
+      node.style.removeProperty("background-color");
+      node.removeAttribute("bgcolor");
+    }
+  }
+}
+
+// Keep the identity column visible when a narrow table switches measures.
+export function columnModes(table, label, labels, initial = labels[0]) {
+  const modes = el("div", { class: "result-modes", role: "group", "aria-label": label });
+  function choose(mode) {
+    table.dataset.mode = mode;
+    for (const b of modes.children) b.setAttribute("aria-pressed", String(b.value === mode));
+  }
+  for (const label of labels) {
+    modes.append(el("button", { type: "button", value: label, onclick: () => choose(label) }, label));
+  }
+  choose(initial);
+  return modes;
+}
+
+@@ 7 2 6 @@
+    else if (k === "html") {
+      if (!window.DOMPurify?.isSupported) throw new Error("Could not display this material. Reload the page.");
+      const fragment = window.DOMPurify.sanitize(String(v), { RETURN_DOM_FRAGMENT: true });
+      adaptPaperText(fragment);
+      e.append(fragment);
+    } else if (k === "text") e.textContent = v;
+@@ 19 2 6 @@
+// Text labels in the experiment diagrams are plain text, including zero.
+export function svg(tag, attrs, text) {
+  const node = document.createElementNS("http://www.w3.org/2000/svg", tag);
+  for (const [key, value] of Object.entries(attrs)) node.setAttribute(key, value);
+  if (text != null) node.textContent = text;
+  return node;
+@@ 25 0 1 @@
+  window.MathJax?.typesetClear?.([app]);
+@@ 27 1 1 @@
+  typeset(node);
+@@ 31 4 129 @@
+// An asynchronous view owns only its loading placeholder. Navigation and
+// sign-out remove that node, including when the user revisits the same URL.
+export function beginView(message) {
+  const pending = loading(message);
+  mount(pending);
+  return node => {
+    if (pending.isConnected) return mount(node);
+  };
+}
+
+// Load the renderer on the first maths page. One download can serve several
+// views. MathJax 3 needs successive typeset operations to run in order.
+const mathSrc = document.head.querySelector("script[data-mathjax]")?.dataset.mathjax;
+let mathLoad;
+let mathQueue = Promise.resolve();
+function loadMath() {
+  if (!mathLoad) mathLoad = new Promise((resolve, reject) => {
+    const script = el("script", { src: mathSrc });
+    script.onload = () => resolve(window.MathJax?.startup?.promise);
+    script.onerror = () => { script.remove(); mathLoad = null; reject(new Error("MathJax unavailable")); };
+    document.head.append(script);
+  });
+  return mathLoad;
+}
+
+// The same position cue works for a wide answer table and a long equation.
+function scrollPosition(view) {
+  const { clientWidth, scrollWidth, scrollLeft } = view;
+  if (!clientWidth || scrollWidth <= clientWidth) return;
+  view.style.setProperty("--start", 100 * scrollLeft / scrollWidth + "%");
+  view.style.setProperty("--end", 100 * (scrollLeft + clientWidth) / scrollWidth + "%");
+}
+
+// A short heading can follow a wide formula until the next column arrives.
+export function optionHeading(html) {
+  return el("th", { scope: "col" }, el("span", { class: "option-heading", html }));
+}
+
+// Only wide tables need a tab stop. Observe the row too, as formulae and
+// diagrams may change its width after the question has appeared.
+export function scrollableTable(view, rowLabel) {
+  if (!window.ResizeObserver) return view;
+  const update = () => {
+    scrollPosition(view);
+    if (rowLabel) view.classList.toggle("shifted", view.scrollLeft > 0);
+  };
+  const resize = new ResizeObserver(() => {
+    const wide = view.clientWidth > 0 && view.scrollWidth > view.clientWidth;
+    view.classList.toggle("wide-columns", wide);
+    if (rowLabel) {
+      const labelWidth = rowLabel.offsetWidth;
+      view.classList.toggle("pin-labels", wide && labelWidth < view.clientWidth * .4);
+      if (wide) view.style.setProperty("--label-width", labelWidth + "px");
+    }
+    if (wide) {
+      view.tabIndex = 0;
+      update();
+    } else view.removeAttribute("tabindex");
+  });
+  resize.observe(view);
+  resize.observe(view.querySelector("tr"));
+  if (rowLabel) resize.observe(rowLabel);
+  view.addEventListener("scroll", update);
+  return view;
+}
+
+// Leave inline maths on its original baseline when it fits. A wide formula
+// scrolls in its own MathJax control, keeping nearby prose and figures still.
+const observedMath = new WeakSet();
+function fitQuestionMath(node) {
+  if (!window.ResizeObserver) return;
+  const reading = ".qtext, .soltext, .xsec > div, .opttext, .answer-line > div, .pq-text, .pq-opt > span:last-child";
+  for (const math of node.querySelectorAll(`:is(${reading}) mjx-container > mjx-math`)) {
+    if (observedMath.has(math) || math.closest(".material-table")) continue;
+    observedMath.add(math);
+    const view = math.parentElement;
+    const column = view.closest(reading);
+    let width;
+    const resize = new ResizeObserver(entries => {
+      for (const entry of entries) if (entry.target === column) width = entry.contentRect.width;
+      // Switching an inline formula to a scrollable line changes the
+      // column height, so do it outside the resize notification.
+      const wide = width > 0 && math.scrollWidth > Math.ceil(width);
+      if (wide || view.classList.contains("wide-columns")) requestAnimationFrame(() => {
+        view.classList.toggle("wide-columns", wide);
+        if (wide) scrollPosition(view);
+      });
+    });
+    resize.observe(column);
+    resize.observe(math);
+    view.addEventListener("scroll", () => scrollPosition(view));
+  }
+}
+
+function needsMath(node) {
+  // The MathML inside a rendered equation belongs to screen readers.
+  return /\$|\\(?:\(|\[|begin\{|(?:eq)?ref\{)/.test(node.textContent)
+    || node.querySelector("math:not(mjx-container math)");
+}
+
+export async function typeset(node) {
+  if (!mathSrc && !window.MathJax?.typesetPromise) return true;
+  if (!needsMath(node)) { await mathQueue; return true; }
+  try {
+    if (mathSrc) await loadMath();
+    const job = mathQueue.then(async () => {
+      // A preceding job (e.g. switching to the teacher copy) can have
+      // finished these equations while the print request waited.
+      if (!node.isConnected || !needsMath(node)) return;
+      await window.MathJax.typesetPromise([node]);
+      fitQuestionMath(node);
+      node.querySelector(".math-retry")?.remove();
+    });
+    mathQueue = job.catch(() => {});
+    await job;
+    return true;
+  } catch {
+    const area = node.closest("dialog, .lesson-view, main");
+    if (node.isConnected && area && !area.querySelector(".math-retry")) {
+      const retry = el("button", { type: "button", class: "btn" }, "Retry equations");
+      const warning = el("div", { role: "alert", class: "math-retry noprint" }, [
+        "Equations could not be displayed. ", retry,
+      ]);
+      retry.onclick = () => { warning.remove(); typeset(area); };
+      const anchor = [...node.querySelectorAll(".qtext, .pq-text, .soltext")].find(needsMath);
+      (anchor || area).prepend(warning);
+    }
+    return false;
+  }
+@@ 52 0 12 @@
+// Match the school's UTC+8 day in points, Explain and reports. Native
+// datetime-local inputs carry no offset, even when a teacher is abroad.
+export const hkMinute = (time = Date.now()) => new Date(+time + 8 * 3600000).toISOString().slice(0, 16);
+export const hkDay = time => hkMinute(time).slice(0, 10);
+export const readDeadline = value => new Date(value + "+08:00");
+export const outsideHKTime = new Date().getTimezoneOffset() !== -480;
+
+export function schoolDate(date, options) {
+  const label = date.toLocaleString("en-HK", { ...options, timeZone: "Asia/Hong_Kong" });
+  return outsideHKTime && (options.timeStyle || options.hour) ? label + " HKT" : label;
+}
+
+@@ 53 3 1 @@
+  return ts ? schoolDate(toDate(ts), { dateStyle: "medium", timeStyle: "short" }) : "";
+@@ 59 0 20 @@
+
+export function dueLabel(ts, now) {
+  const date = toDate(ts);
+  if (!date) return "No deadline";
+  const due = hkDay(date), today = hkDay(now);
+  const day = due === today ? "Today" : due === hkDay(+now + 86400000) ? "Tomorrow"
+    : schoolDate(date, { day: "numeric", month: "short",
+      year: due.slice(0, 4) === today.slice(0, 4) ? undefined : "numeric" });
+  return el("time", { datetime: date.toISOString(), title: fmtDate(ts) }, [
+    day, " ", el("small", {}, schoolDate(date, { timeStyle: "short" })),
+  ]);
+}
+
+// The nearest upcoming deadline first, then recent overdue work.
+export const deadlineOrder = (now = Date.now()) => (a, b) => {
+  const x = toDate(a.dueAt)?.getTime() ?? Infinity;
+  const y = toDate(b.dueAt)?.getTime() ?? Infinity;
+  if ((x < now) !== (y < now)) return x < now ? 1 : -1;
+  return x < now ? y - x : x - y;
+};

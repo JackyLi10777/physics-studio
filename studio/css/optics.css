@@ -1,0 +1,39 @@
+.optics-lab { font-variant-numeric: tabular-nums; margin-top: .8rem; }
+.optics-lab .btn { min-height: 44px; font-size: .95rem; }
+.optics-direction, .optics-control, .optics-actions {
+  display: flex;
+  align-items: center;
+  gap: .5rem;
+}
+.optics-direction button { flex: 1; }
+.optics-direction .btn[aria-pressed="true"], .optics-presets .btn[aria-pressed="true"] {
+  color: var(--accent);
+  border-color: currentColor;
+  background: var(--accent-soft);
+  font-weight: 650;
+}
+.inquiry:has(.optics-lab) { max-height: calc(100dvh - 1.25rem); }
+.experiment .optics-lab svg { max-height: 29dvh; }
+.optics-lab svg text { font: 500 17px system-ui, sans-serif; fill: var(--fg); }
+.optics-lab .optics-in { stroke: var(--accent); fill: var(--accent); }
+.optics-lab .optics-out { stroke: var(--measure); fill: var(--measure); }
+.optics-lab g text { font-weight: 700; fill: inherit; stroke: none; }
+.optics-control { margin-block: .25rem .5rem; }
+.optics-control span { min-width: 4em; text-align: right; color: var(--accent); }
+.optics-actions { flex-wrap: wrap; justify-content: space-between; }
+.optics-presets:not([hidden]) { display: flex; }
+.optics-lab .optics-presets .btn { min-width: 44px; padding-inline: .5rem; border-radius: 0; }
+.optics-presets .btn:first-child { border-radius: .55rem 0 0 .55rem; }
+.optics-presets .btn:last-child { border-radius: 0 .55rem .55rem 0; }
+.optics-presets .btn + .btn { margin-left: -1px; }
+.optics-presets .btn:is(:focus-visible,[aria-pressed="true"]) { z-index: 1; }
+.optics-working { font-size: .96rem; }
+.optics-working summary { color: var(--accent); cursor: pointer; padding-block: .65rem; font-weight: 700; }
+.optics-working > div { line-height: 1.5; padding-bottom: .3rem; }
+.inquiry:has(.optics-lab) footer { margin-top: .35rem; padding-top: .5rem; }
+.optics-result { margin-top: .75rem; font-size: .94rem; }
+.optics-result strong { display: block; color: var(--measure); }
+@media (max-width: 520px) {
+  .optics-lab .btn { padding-inline: .55rem; font-size: .875rem; }
+  .optics-lab svg text { font-size: 20px; }
+}

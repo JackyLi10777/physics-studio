@@ -1,0 +1,2051 @@
+@@ 1 0 3 @@
+import { boardControls, teacherBoardPicker, pointsPanel } from "./leaderboard.js?v=202612302233";
+import { bankPicker } from "./bankpick.js?v=202612302233";
+import { tourButton } from "./tour.js?v=202612302233";
+@@ 2 1 1 @@
+import { collection, doc, getDoc, getDocs, getCountFromServer, setDoc, deleteDoc, updateDoc, query, where, orderBy,
+@@ 5 2 3 @@
+import { el, mount, beginView, loading, toast, errMsg, fmtDate, toDate, schoolDate, dueLabel, deadlineOrder, hkMinute, readDeadline, outsideHKTime, pct, chunk, typeset, store, rankCell } from "./ui.js?v=202612302233";
+import { getLikeCounts, likeCountOf, getAllQuestions, getQuestions, getTopics, getBooks, syllabusFilters, mixedSample, missingTopics, skillFilter, readQuestionIndex, chapterShort, chapterName, booksFromQuestions, renderQuestion, renderPrintQuestion, sourceLabel, subtopicLabel, searchMatcher } from "./questions.js?v=202612302233";
+import { inScope } from "./topics.js?v=202612302233";
+@@ 12 1 6 @@
+import { pasteLink } from "./classlists.js?v=202612302233";
+import { rosterOf, studentLabel, sortByRoster, listClasses, attachRoster, deleteClass } from "./roster.js?v=202612302233";
+import { preparation, defaultDue, prepareFollowUp, readPreparation, removePreparation } from "./preparation.js?v=202612302233";
+import { lessonPlan } from "./classroom.js?v=202612302233";
+import { solutionText, wrapReadingTables, enablePaperZoom } from "./figures.js?v=202612302233";
+import { optionalModule } from "./optional.js?v=202612302233";
+@@ 14 0 1 @@
+const loadWord = optionalModule("./docx.js", "buildPaperDocx");
+@@ 16 4 0 @@
+@@ 29 1 72 @@
+// Count receipts only. The current roster can differ from the submitting class,
+// so don't imply that the difference is the number of missing students.
+function assignmentAttempts(classId, assignmentId) {
+  return query(collection(db, "attempts"), where("assignmentId", "==", assignmentId), where("classId", "==", classId));
+}
+function submissionCell(a, classId, auto, uid) {
+  const cell = el("td", { class: "submission-count" });
+  const button = el("button", { type: "button", class: "linkbtn", "aria-label": "Count submissions for " + a.title }, "Check");
+  async function refresh() {
+    if (button.hasAttribute("aria-disabled")) return;
+    button.setAttribute("aria-disabled", "true");
+    button.textContent = "…";
+    try {
+      const result = await getCountFromServer(assignmentAttempts(classId, a.id));
+      const count = result.data().count;
+      button.replaceChildren(el("span", {}, String(count)));
+      button.setAttribute("aria-label", count + " submitted. View students for " + a.title);
+      const route = `#/t/results/${classId}/${a.id}`;
+      button.dataset.results = route;
+      button.title = "View by student";
+      button.onclick = () => {
+        location.hash = route;
+        history.replaceState({ lesson: { uid, route, group: { filter: "all" } } }, "");
+      };
+    } catch {
+      button.textContent = "Retry";
+    } finally {
+      button.removeAttribute("aria-disabled");
+    }
+  }
+  button.onclick = refresh;
+  cell.addEventListener("refresh-count", refresh);
+  cell.append(button);
+  if (auto) refresh();
+  return cell;
+}
+const dashboardCache = new WeakMap();
+// Keep the student's link in memory only, scoped to this teacher.
+const recordFocus = new WeakMap();
+
+function releaseLabel(a, now) {
+  if (!a.released && (!a.reveal || a.reveal === "after_submit")) return "After submission";
+  if (revealState(a, now)) return "Released";
+  return a.reveal === "manual" ? "Manual release" : "After deadline";
+}
+
+function assignmentRows(asg, cls, fresh, uid, returnTo) {
+  const now = Date.now();
+  const due = a => toDate(a.dueAt)?.getTime() ?? Infinity;
+  const rows = [...asg].sort(deadlineOrder(now));
+  const table = el("table", { class: "grid asg-body", "aria-label": cls.name + " assignments" }, [
+    el("tr", {}, ["Assignment", "Submissions", "Due", "Answers", ""].map(h => el("th", { scope: "col" }, h))),
+  ]);
+  rows.forEach((a, i) => {
+    const upcoming = due(a) >= now;
+    const held = a.reveal === "manual" && !a.released;
+    const label = releaseLabel(a, now);
+    const results = `#/t/results/${cls.id}/${a.id}`;
+    const length = a.questionIds.length + (a.questionIds.length === 1 ? " question" : " questions");
+    table.append(el("tr", { "data-state": (upcoming ? "upcoming" : "past") + (held ? " manual" : "") }, [
+      el("td", {}, [el("a", { class: "assignment-title", href: results, "aria-label": "Results for " + a.title }, a.title), el("small", {}, length)]),
+      submissionCell(a, cls.id, fresh && (i < 3 || returnTo?.count === results), uid),
+      el("td", { class: "deadline" }, [dueLabel(a.dueAt, now), upcoming ? null : el("small", { class: "past-deadline" }, "Past deadline")]),
+      el("td", { class: "answer-state" + (held && !upcoming ? " awaiting" : "") }, label),
+      el("td", {}, [
+        el("a", { href: `#/t/paper/${cls.id}/${a.id}`, "aria-label": "Print " + a.title }, "Print"),
+      ]),
+    ]));
+  });
+  return table;
+}
+
+@@ 31 7 27 @@
+  if (!dashboardCache.has(user)) dashboardCache.set(user, { classes: null, asg: new Map(), query: "", state: "" });
+  const homeCache = dashboardCache.get(user);
+  const search = el("input", { type: "search", placeholder: "Find a class or assignment", "aria-label": "Find a class or assignment",
+    value: homeCache.query });
+  const state = el("select", { "aria-label": "Filter assignments" }, [
+    ["", "All assignments"], ["upcoming", "Upcoming"], ["past", "Past deadline"], ["manual", "Awaiting manual release"],
+  ].map(([value, name]) => el("option", { value, selected: homeCache.state === value }, name)));
+  const filters = el("div", { class: "assignment-search", hidden: true }, [search, state]);
+  const clear = el("button", { type: "button", class: "linkbtn", onclick: () => {
+    search.value = state.value = "";
+    filter();
+    search.focus();
+  } }, "Clear filters");
+  const empty = el("p", { hidden: true, role: "status", class: "muted" }, ["No matching assignments. ", clear]);
+  const list = el("div", {}, homeCache.classes ? [] : loading());
+  const returnTo = homeCache.returnTo;
+  delete homeCache.returnTo;
+  list.addEventListener("click", e => {
+    if (e.defaultPrevented || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;
+    const action = e.target.closest(".asg-body a, button[data-results]");
+    if (action) homeCache.returnTo = { href: action.hash || action.dataset.results, count: action.dataset.results };
+  });
+  const newClass = el("a", { class: "btn", href: "#/t/class/new" }, "New class");
+  const page = el("section", { class: "teacher-home" }, [
+    el("header", { class: "teacher-heading" }, [
+      el("h1", {}, "Classes"), el("div", { class: "roster-actions" }, [pasteLink(), newClass]),
+    ]), filters, list, empty,
+@@ 39 2 0 @@
+@@ 42 10 17 @@
+  function filter() {
+    homeCache.query = search.value;
+    homeCache.state = state.value;
+    const text = search.value.trim().toLowerCase();
+    let n = 0, any = false;
+    const boxes = list.querySelectorAll(".teacher-class");
+    for (const box of boxes) {
+      const cls = box.querySelector("h2").textContent.toLowerCase();
+      const rows = box.querySelectorAll("tr[data-state]");
+      n += rows.length;
+      for (const row of rows) {
+        row.hidden = !row.dataset.state.includes(state.value) ||
+          !(cls + " " + row.cells[0].textContent).toLowerCase().includes(text);
+      }
+      box.hidden = rows.length ? !box.querySelector("tr[data-state]:not([hidden])")
+        : !!box.querySelector(".no-assignments") && (!!state.value || !cls.includes(text));
+      if (!box.hidden) any = true;
+@@ 53 1 10 @@
+    filters.hidden = !text && !state.value && boxes.length <= 1 && n <= 5;
+    empty.hidden = !boxes.length || any;
+  }
+  search.addEventListener("input", filter);
+  state.addEventListener("change", filter);
+  const fillTable = (box, asg, c, fresh = false) => {
+    box.querySelectorAll(".asg-body").forEach(n => n.remove());
+    box.append(!asg ? el("p", { class: "muted asg-body" }, "Loading assignments…")
+      : !asg.length ? el("p", { class: "muted asg-body no-assignments" }, "No assignments.")
+        : assignmentRows(asg, c, fresh, user.uid, returnTo));
+@@ 57 0 1 @@
+    newClass.classList.toggle("primary", !classes.length);
+@@ 58 1 5 @@
+      const draft = readPreparation(user.uid, "class:" + c.id);
+      const action = draft?.pending ? "Check submission" : draft ? "Continue draft" : "New assignment";
+      const count = c.studentEmails?.length || 0;
+      const students = count + (count === 1 ? " student" : " students");
+      const box = el("div", { class: "panel teacher-class" }, [
+@@ 60 5 7 @@
+          el("div", { class: "class-info" }, [
+            el("h2", {}, c.name),
+            el("a", { href: `#/t/students/${c.id}`, "aria-label": students + " in " + c.name }, students),
+            el("a", { href: `#/t/class/${c.id}`, "aria-label": "Edit class " + c.name }, "Edit class"),
+          ]),
+          el("a", { class: "btn assign-class" + (classes.length === 1 ? " primary" : ""),
+            href: `#/t/assign/${c.id}`, "aria-label": action + " for " + c.name }, action),
+@@ 72 0 1 @@
+    filter();
+@@ 77 2 1 @@
+    classes = await listClasses();
+@@ 86 2 5 @@
+      if (page.isConnected) {
+        homeCache.asg.set(c.id, asg);
+        fillTable(boxes.get(c.id), asg, c, true);
+        filter();
+      }
+@@ 90 1 5 @@
+      if (page.isConnected) {
+        box.querySelectorAll(".asg-body").forEach(n => n.remove());
+        box.append(el("p", { class: "error asg-body" }, errMsg(e)));
+        filter();
+      }
+@@ 93 39 9 @@
+  // Cached rows are replaced during refresh. Restore only once, unless the teacher has moved on.
+  if (returnTo && page.isConnected && document.activeElement === document.body && !window.scrollY) {
+    const link = [...list.querySelectorAll(".asg-body a")].find(a => a.hash === returnTo.href);
+    if (!link || link.closest("[hidden]")) return;
+    if (returnTo.created) link.closest("tr").classList.add("just-assigned");
+    const target = returnTo.count ? link.closest("tr").querySelector(".submission-count button") : link;
+    target.focus({ preventScroll: true });
+    target.scrollIntoView?.({ block: "center" });
+  }
+@@ 135 20 4 @@
+function questionFilters(questions, topics, onChange, books = [], saved = {}) {
+  const summary = el("summary");
+  const syl = syllabusFilters(books.length ? books : booksFromQuestions(questions), update, saved);
+  const skill = skillFilter(update);
+@@ 157 1 1 @@
+  const search = el("input", { type: "search", class: "qsearch", placeholder: "Search question or source",
+@@ 162 3 21 @@
+  for (const [control, value] of [[formSel, saved.form], [skill.sel, saved.skill], [likeSel, saved.likes]]) {
+    if (value && [...control.options].some(o => o.value === value)) control.value = value;
+  }
+  search.value = saved.search || "";
+  formSel.setAttribute("aria-label", "Form");
+  search.setAttribute("aria-label", "Search text or source");
+  const clear = el("button", { type: "button", class: "linkbtn clear-filters", onclick: () => {
+    skill.sel.value = formSel.value = likeSel.value = search.value = "";
+    syl.reset();
+    search.focus();
+  } }, "Clear filters");
+  function filterLabel() {
+    const extras = [skill.skill, formSel.value, likeSel.value && likeSel.selectedOptions[0].textContent].filter(Boolean);
+    summary.textContent = extras.length ? "Filters · " + extras.join(" · ") : "More filters";
+    clear.hidden = !(syl.book || syl.chapter || syl.subtopic || syl.scopes.length || extras.length || search.value);
+  }
+  function update() { filterLabel(); onChange(); }
+  filterLabel();
+  formSel.addEventListener("change", update);
+  search.addEventListener("input", update);
+  likeSel.addEventListener("change", update);
+@@ 176 1 6 @@
+  const options = el("details", { class: "practice-filters" }, [summary,
+    el("div", {}, [syl.bookSel, syl.chSel, syl.subSel, skill.node, formSel, likeSel])]);
+  return { node: el("div", { class: "row bank-filters" }, [syl.picker, search, el("div", { class: "filter-actions" }, [options, clear])]), apply,
+    snapshot: () => ({ book: syl.book, chapter: syl.chapter, subtopic: syl.subtopic, scopes: syl.scopes,
+      form: formSel.value, search: search.value, skill: skill.skill, likes: likeSel.value }),
+    get scopes() { return syl.scopes; } };
+@@ 186 2 2 @@
+async function loadKeys(ids, refresh = false) {
+  const missing = [...new Set(ids)].filter((id) => refresh || !keyCache.has(id));
+@@ 190 0 2 @@
+    // An offline query may omit any keys not yet cached on this device.
+    if (snap.metadata?.fromCache && (refresh || snap.size !== part.length)) throw new Error("Reconnect to load answers.");
+@@ 195 0 7 @@
+const needsTeacher = error => /^(functions\/)?(permission-denied|unauthenticated)$/.test(error.code);
+const teacherSignIn = "Sign in with a teacher account to see answers.";
+function answerIssue(error, retry) {
+  return el("div", { class: "row answer-issue", role: "alert" }, needsTeacher(error) ? teacherSignIn : [
+    "Couldn’t load answers.", el("button", { type: "button", class: "btn", onclick: retry }, "Try again"),
+  ]);
+}
+@@ 196 0 1 @@
+  if (!keyCache.has(id)) return null;
+@@ 200 0 41 @@
+// Page only the visible results. Filtering, sampling and CSV use the full list.
+function questionPages(size, change, repeat = true) {
+  let offset = 0, total = 0;
+  async function move(start) {
+    const { node, select } = bars[0];
+    select.focus({ preventScroll: true });
+    await change(start);
+    if (document.activeElement === select) node.scrollIntoView?.({ block: "start" });
+  }
+  function controls() {
+    const prev = el("button", { type: "button", class: "linkbtn", onclick: () => move(offset - size) }, "Previous");
+    const next = el("button", { type: "button", class: "linkbtn", onclick: () => move(offset + size) }, "Next");
+    const select = el("select", { "aria-label": "Question range", onchange: () => move(Number(select.value)) });
+    const node = el("div", { class: "question-pages", hidden: true }, [prev, select, next]);
+    return { node, prev, select, next };
+  }
+  const bars = repeat ? [controls(), controls()] : [controls()];
+  return {
+    top: bars[0].node, bottom: bars[1]?.node,
+    get start() { return offset; },
+    slice(items, start = 0) {
+      offset = start >= items.length ? 0 : start;
+      for (const { node, prev, select, next } of bars) {
+        node.hidden = items.length <= size;
+        if (node.hidden) continue;
+        if (items.length !== total) {
+          select.replaceChildren();
+          for (let i = 0; i < items.length; i += size) {
+            select.append(el("option", { value: i }, (i + 1) + "–" + Math.min(i + size, items.length)));
+          }
+        }
+        select.value = String(offset);
+        prev.disabled = !offset;
+        next.disabled = offset + size >= items.length;
+      }
+      total = items.length;
+      return items.slice(offset, offset + size);
+    },
+  };
+}
+
+@@ 201 1 1 @@
+  const showView = beginView();
+@@ 206 0 1 @@
+  const pages = questionPages(30, draw);
+@@ 207 1 1 @@
+  showKeys.addEventListener("change", () => { store.set("bankShowSolutions", showKeys.checked); draw(pages.start); });
+@@ 215 1 2 @@
+  const picks = bankPicker(user.uid, questions, () => stats?.classes || listClasses());
+  async function ensureStats(id) {
+@@ 219 1 3 @@
+      const loaded = await loadFirstAttempts();
+      if (id !== drawId) return;
+      stats = loaded;
+@@ 226 1 1 @@
+  async function draw(start = 0) {
+@@ 228 1 7 @@
+    try { await ensureStats(id); }
+    catch (e) {
+      if (id !== drawId) return;
+      statsOpts.replaceChildren();
+      showStats.checked = false;
+      toast(errMsg(e), "error");
+    }
+@@ 234 2 12 @@
+      if (sortSel.value === "hard") {
+        listBox.replaceChildren(loading());
+        try { await loadKeys(qs.filter((q) => stats.firsts.has(q.id)).map((q) => q.id)); }
+        catch (e) {
+          if (id !== drawId) return;
+          count.textContent = "";
+          pages.slice([]);
+          listBox.replaceChildren(answerIssue(e, () => draw(start)));
+          return;
+        }
+        if (id !== drawId) return;
+      }
+@@ 241 3 4 @@
+    count.textContent = `${qs.length} of ${questions.length} questions` + (on && sortSel.value ? " attempted by these students" : "");
+    const page = pages.slice(qs, start);
+    listBox.replaceChildren(loading());
+    let issue;
+@@ 246 1 1 @@
+      catch (e) { issue = answerIssue(e, () => draw(start)); }
+@@ 250 1 2 @@
+      const c = renderQuestion(q, { number: pages.start + i + 1, review: showKeys.checked ? teacherReview(q.id) : null });
+      picks.attach(c, q);
+@@ 259 0 1 @@
+    if (issue) listBox.prepend(issue);
+@@ 261 1 1 @@
+  showView(el("section", {}, [el("h1", {}, "Question bank"), f.node,
+@@ 265 1 1 @@
+    count, pages.top, listBox, pages.bottom, picks.node]));
+@@ 271 1 1 @@
+  const showView = beginView("Loading students' answers…");
+@@ 281 0 2 @@
+  const picks = bankPicker(user.uid, questions, () => stats.classes);
+  const pages = questionPages(100, showRows);
+@@ 291 1 6 @@
+    const label = (n, word) => n + " " + word + (n === 1 ? "" : "s");
+    info.textContent = [label(rows.length, "question"), label(firsts, "first attempt"), label(students.size, "student"),
+      "Loaded " + schoolDate(new Date(stats.at), { timeStyle: "short" })].join(" · ");
+    showRows();
+  }
+  function showRows(start = 0) {
+@@ 293 3 10 @@
+      if (!by) return el("th", {}, label);
+      const active = sort.by === by;
+      const caption = active ? label + (sort.dir > 0 ? " ▲" : " ▼") : label;
+      return el("th", { "aria-sort": active ? (sort.dir > 0 ? "ascending" : "descending") : null },
+        el("button", { type: "button", class: "linkbtn", onclick: () => {
+          sort.dir = active ? -sort.dir : (by === "n" ? -1 : 1);
+          sort.by = by;
+          draw();
+          body.querySelector("[aria-sort] button").focus();
+        } }, caption));
+@@ 299 1 1 @@
+    pages.slice(rows, start).forEach((r) => {
+@@ 302 1 1 @@
+      const more = el("button", { type: "button", class: "linkbtn", "aria-expanded": "false" }, "Show");
+@@ 306 0 1 @@
+        more.setAttribute("aria-expanded", String(!detail.hidden));
+@@ 309 0 1 @@
+        picks.attach(c, r.q);
+@@ 316 2 1 @@
+    body.replaceChildren(rows.length ? el("div", { class: "scroll" }, t) : el("p", { class: "muted" }, "No questions match."));
+@@ 327 3 3 @@
+  showView(el("section", {}, [el("h1", {}, "Question stats"),
+    el("p", { class: "muted" }, "Each student’s first answer counts once per question, across practice and assignments."),
+    f.node, el("div", { class: "row" }, [who.node, minSel, csv, refresh]), info, pages.top, body, pages.bottom, picks.node]));
+@@ 331 0 91 @@
+}
+
+// The loading node belongs to this request, even after closing and reopening the same question.
+async function previewWithAnswer(container, q) {
+  const pending = loading();
+  container.replaceChildren(pending);
+  let issue;
+  try { await loadKeys([q.id]); }
+  catch (e) {
+    issue = answerIssue(e, () => {
+      container.focus({ preventScroll: true });
+      previewWithAnswer(container, q);
+    });
+  }
+  if (!pending.isConnected) return;
+  const card = renderQuestion(q, { review: issue ? null : teacherReview(q.id) });
+  if (container.closest("dialog")) card.removeAttribute("id"); // May also be open inline.
+  container.replaceChildren(card);
+  if (issue) container.prepend(issue);
+  typeset(container);
+}
+
+// Walk the paper in the teacher’s chosen order, even if the search has since changed.
+function inspectSelection(host, questions, index, onClose) {
+  const modal = el("dialog", { class: "selected-preview", "aria-label": "Selected questions" });
+  const heading = el("h2", { "aria-live": "polite" });
+  const body = el("div", { class: "selected-body quiz", tabindex: 0 });
+  const close = el("button", { type: "button", class: "linkbtn", onclick: () => modal.close() }, "Close");
+  const prev = el("button", { type: "button", class: "btn small", onclick: () => show(index - 1) }, "← Previous");
+  const next = el("button", { type: "button", class: "btn small", onclick: () => show(index + 1) }, "Next →");
+  const moveTo = el("button", { type: "button", class: "btn small", onclick: choosePosition }, "Move to…");
+  const footer = el("footer", { class: "selection-tools", hidden: questions.length === 1 }, [prev, moveTo, next]);
+  let destination;
+  function cancelMove() {
+    footer.replaceChildren(prev, moveTo, next);
+    moveTo.focus();
+  }
+  function choosePosition() {
+    const position = el("select", { "aria-label": "New position" },
+      questions.map((_, j) => el("option", {}, "Q" + (j + 1))));
+    position.selectedIndex = index;
+    const apply = el("button", { type: "button", class: "btn small primary", disabled: true, onclick: () => {
+      destination = position.selectedIndex;
+      modal.close();
+    } }, "Move");
+    position.onchange = () => { apply.disabled = position.selectedIndex === index; };
+    footer.replaceChildren(el("button", { type: "button", class: "btn small", onclick: cancelMove }, "Cancel"), position, apply);
+    position.focus();
+  }
+  modal.addEventListener("cancel", e => {
+    if (footer.contains(moveTo)) return;
+    e.preventDefault();
+    cancelMove();
+  });
+  async function show(i) {
+    if (i < 0 || i >= questions.length) return;
+    index = i;
+    const focused = document.activeElement;
+    heading.textContent = `Question ${i + 1} of ${questions.length}`;
+    prev.disabled = i === 0;
+    next.disabled = i === questions.length - 1;
+    if (focused === prev && prev.disabled) next.focus();
+    if (focused === next && next.disabled) prev.focus();
+    const q = questions[i];
+    moveTo.disabled = !q;
+    body.scrollTop = 0;
+    if (!q) return body.replaceChildren("Question unavailable. Remove it or choose another.");
+    return previewWithAnswer(body, q);
+  }
+  modal.append(el("header", {}, [heading, close]), body, footer);
+  modal.addEventListener("keydown", e => {
+    if (e.altKey || e.metaKey || e.ctrlKey || e.shiftKey || !["ArrowLeft", "ArrowRight"].includes(e.key)) return;
+    if (!footer.contains(moveTo) || e.target.closest?.(".wide-columns")) return;
+    e.preventDefault();
+    show(index + (e.key === "ArrowLeft" ? -1 : 1));
+  });
+  modal.addEventListener("close", () => {
+    modal.remove();
+    if (host.isConnected) onClose(index, destination);
+  }, { once: true });
+  host.append(modal);
+  modal.showModal();
+  show(index);
+}
+
+function shuffledPool(questions) {
+  for (let i = questions.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [questions[i], questions[j]] = [questions[j], questions[i]];
+  }
+  return questions;
+@@ 335 1 2 @@
+function questionPicker(questions, topics, books, selected, draft, action, allowShuffle = false) {
+  let ready = false;
+@@ 337 1 1 @@
+  const selCount = el("strong", { "aria-live": "polite", "aria-atomic": "true" });
+@@ 339 14 85 @@
+  const byId = new Map(questions.map((q) => [q.id, q]));
+  const visibleChecks = new Map();
+  const jump = el("button", { type: "button", class: "btn small pick-jump" });
+  const back = el("button", { type: "button", class: "linkbtn pick-back" }, "↑ Back to questions");
+  const chooseHead = el("div", { class: "picker-head" }, [el("h2", { tabindex: -1 }, "Questions"), jump]);
+  const reviewHead = el("div", { class: "picker-head" }, [el("h2", {}, ["Selected ", selCount]), back]);
+  let origin;
+  jump.addEventListener("click", () => {
+    origin = window.scrollY;
+    reviewHead.scrollIntoView({ block: "start" });
+    back.focus({ preventScroll: true });
+  });
+  back.addEventListener("click", () => {
+    if (origin === undefined) chooseHead.scrollIntoView({ block: "start" });
+    else window.scrollTo(0, origin);
+    origin = undefined;
+    (jump.disabled ? chooseHead.firstElementChild : jump).focus({ preventScroll: true });
+  });
+  const shown = el("p", { class: "muted", role: "status" });
+  const f = questionFilters(questions, topics, () => drawList(), books, draft?.filters);
+  const omit = new Set(draft?.filters?.omit || []);
+  const followUp = draft?.filters?.followUp;
+  const gaps = el("div", { class: "follow-up-gaps", role: "status", hidden: true });
+  const restore = el("button", { class: "linkbtn undo-remove", type: "button", hidden: true });
+  const skip = el("input", { type: "checkbox", checked: draft?.filters?.skipOriginal !== false,
+    onchange: () => drawList() });
+  const exclude = omit.size ? el("label", { class: "check" }, [skip, "Exclude original questions from new picks"]) : null;
+  const mixStatus = el("span", { role: "status" });
+  const complete = el("button", { class: "linkbtn complete-mix", type: "button" });
+  const breakdown = el("ul", { id: "pick-topics", hidden: true });
+  const toggle = el("button", { type: "button", class: "linkbtn mix-breakdown", "aria-expanded": "false",
+    "aria-controls": breakdown.id, onclick: () => {
+      breakdown.hidden = !breakdown.hidden;
+      toggle.setAttribute("aria-expanded", String(!breakdown.hidden));
+      drawCoverage();
+    } }, mixStatus);
+  const coverage = el("div", { class: "pick-coverage", hidden: true }, [toggle, complete, breakdown]);
+  const picked = () => selected.map(id => byId.get(id)).filter(Boolean);
+  let filtered = [], remaining = [];
+  function drawCoverage() {
+    const used = new Set(selected);
+    remaining = filtered.filter(q => !used.has(q.id));
+    const total = filtered.length, left = remaining.length;
+    const missing = missingTopics(f.scopes, filtered);
+    const matched = total === 1 ? "1 match" : total + " matches";
+    const status = !total ? "No matches" : left === total ? matched
+      : left ? matched + " · " + left + " left" : total === 1 ? "Already selected" : "All " + total + " selected";
+    const absent = missing.length > 3 ? missing.length + " topics" : missing.join(", ");
+    shown.textContent = status + (missing.length && total ? " · No matches for " + absent : "");
+    randN.disabled = randBtn.disabled = !left;
+    labelDraw();
+    const scopes = f.scopes;
+    coverage.hidden = scopes.length < 2;
+    if (coverage.hidden) return;
+    // Keep the paper's numbering, even when a retired item still occupies a place.
+    const rows = scopes.map(scope => {
+      const numbers = [];
+      selected.forEach((id, i) => {
+        const q = byId.get(id);
+        if (q && inScope(q, scope)) numbers.push("Q" + (i + 1));
+      });
+      const label = scope.chapter ? chapterShort(scope.chapter) : scope.topic || scope.subtopic;
+      return { scope, label, numbers, available: remaining.some(q => inScope(q, scope)) };
+    });
+    const gaps = rows.filter(row => !row.numbers.length);
+    const fillable = gaps.filter(row => row.available).length;
+    const summary = breakdown.hidden && gaps.length && selected.length && gaps.length <= 3 && gaps.every(row => row.scope.chapter)
+      ? " · Missing " + gaps.map(row => row.label).join(", ") : "";
+    mixStatus.textContent = `${scopes.length - gaps.length} of ${scopes.length} topics covered` + summary;
+    complete.hidden = !fillable;
+    complete.textContent = !selected.length && fillable === scopes.length && fillable <= 40
+      ? "Cover all topics" : `Cover ${Math.min(fillable, 40)} more ${fillable === 1 ? "topic" : "topics"}`;
+    if (!breakdown.hidden) breakdown.replaceChildren(...rows.map(({ scope, label, numbers, available }, i) => {
+      const name = scope.chapter && chapterName(scope.chapter);
+      const title = name ? label + " · " + name : label;
+      const add = available ? el("button", { type: "button", class: "linkbtn",
+        "aria-label": "Add one random question on " + title, onclick: () => {
+          const pool = remaining.filter(q => inScope(q, scope));
+          appendDraw([pool[Math.floor(Math.random() * pool.length)]]);
+          const row = breakdown.children[i];
+          (row.querySelector("button") || row).focus({ preventScroll: true });
+        } }, "Add 1") : el("span", { class: "muted" }, missing.includes(label) ? "No matches" : "None left");
+      return el("li", { tabindex: -1 }, [
+        el("span", {}, title), el("strong", {}, numbers.join(", ")), add,
+      ]);
+@@ 355 0 160 @@
+  const randN = el("input", { type: "number", min: 1, max: 40, value: draft?.filters?.count || 5, required: true, "aria-label": "Number of random questions", style: "width:5em" });
+  if (draft) randN.addEventListener("change", () => draft.save());
+  const undo = el("button", { type: "button", class: "linkbtn undo-draw", hidden: true });
+  let beforeDraw;
+  undo.addEventListener("click", () => {
+    for (const id of selected.splice(beforeDraw)) {
+      const box = visibleChecks.get(id);
+      if (box) box.checked = false;
+    }
+    drawSelected();
+    (randBtn.disabled ? f.node.querySelector(".qsearch") : randBtn).focus({ preventScroll: true });
+  });
+  function focusQuestion(i) {
+    const row = selBox.children[i];
+    row.scrollIntoView?.({ block: "nearest" });
+    row.querySelector("button.seltext, .sel-remove").focus({ preventScroll: true });
+  }
+  function relocate(from, to) {
+    const [id] = selected.splice(from, 1);
+    selected.splice(to, 0, id);
+    drawSelected({ inspect: id });
+  }
+  // Put the destination directly in the number column on phones. Populate
+  // one list when opened instead of building N × N options on every edit.
+  function positionPicker(i) {
+    if (selected.length < 2) return null;
+    const choice = n => el("option", { value: n, selected: n === i }, "Q" + (n + 1));
+    const select = el("select", { class: "sel-position", "aria-label": "Move question " + (i + 1) + " to",
+      onfocus: expand, onpointerdown: expand, onchange: () => finishInspection(i, Number(select.value)),
+    }, choice(i));
+    function expand() {
+      if (select.length === 1) select.replaceChildren(...selected.map((_, n) => choice(n)));
+    }
+    return select;
+  }
+  function moveQuestion(from, to) {
+    relocate(from, to);
+    restore.textContent = `Undo move · Q${from + 1} → Q${to + 1}`;
+    restore.hidden = false;
+    restore.onclick = () => {
+      relocate(to, from);
+      focusQuestion(from);
+    };
+  }
+  function finishInspection(from, to = from) {
+    if (to === from) onPreview?.(selected[from]);
+    else moveQuestion(from, to);
+    focusQuestion(to);
+  }
+  function move(i, delta) {
+    const j = i + delta;
+    moveQuestion(i, j);
+    const row = selBox.children[j];
+    const same = row.querySelector(delta < 0 ? ".sel-up" : ".sel-down");
+    (same.disabled ? row.querySelector(".sel-move:enabled") : same).focus();
+  }
+  function remove(i) {
+    const [id] = selected.splice(i, 1);
+    if (visibleChecks.has(id)) visibleChecks.get(id).checked = false;
+    drawSelected({ inspect: selected[i] ?? selected.at(-1) });
+    restore.textContent = "Undo removal";
+    restore.hidden = false;
+    restore.onclick = () => {
+      selected.splice(i, 0, id);
+      if (visibleChecks.has(id)) visibleChecks.get(id).checked = true;
+      drawSelected({ inspect: id });
+      selBox.children[i].querySelector(".sel-remove").focus();
+    };
+    const row = selBox.children[Math.min(i, selected.length - 1)];
+    if (row) row.querySelector(".sel-remove").focus();
+    else if (back.offsetWidth) back.focus();
+    else if (selBox.closest(".assignment-editor")) selBox.parentElement.querySelector(".add-question").focus();
+    else f.node.querySelector(".qsearch").focus();
+  }
+  // Shuffle the visible list once, just like moving rows. Preview never draws
+  // a second order. Any subsequent edit replaces the undo point.
+  const shuffle = allowShuffle ? el("button", { type: "button", class: "linkbtn shuffle-order" }) : null;
+  let previousOrder;
+  shuffle?.addEventListener("click", () => {
+    if (previousOrder) {
+      selected.splice(0, selected.length, ...previousOrder);
+      drawSelected();
+    } else {
+      const original = [...selected];
+      shuffledPool(selected);
+      if (selected.every((id, i) => id === original[i])) selected.push(selected.shift());
+      drawSelected({ restoreOrder: original });
+    }
+    selBox.scrollTop = 0;
+  });
+  let onPreview, dragged;
+  function returnFromPrint(editor, trigger) {
+    // Remounting the form resets both independently scrollable lists.
+    const top = window.scrollY, choices = listBox.scrollTop, selection = selBox.scrollTop;
+    return () => {
+      document.body.classList.remove("printmode");
+      mount(editor);
+      listBox.scrollTop = choices;
+      selBox.scrollTop = selection;
+      window.scrollTo(0, top);
+      trigger.focus({ preventScroll: true });
+    };
+  }
+  function drawSelected({ restoreOrder, inspect } = {}) {
+    if (shuffle) {
+      previousOrder = restoreOrder;
+      shuffle.hidden = selected.length < 2;
+      shuffle.textContent = restoreOrder ? "Undo shuffle" : "Shuffle order";
+    }
+    undo.hidden = restore.hidden = true;
+    restore.onclick = null;
+    if (followUp?.length) {
+      const missing = missingTopics(followUp, picked().filter(q => !omit.has(q.id)));
+      gaps.hidden = !missing.length;
+      gaps.textContent = missing.length ? "No new question for " + missing.join(", ") : "";
+    }
+    if (ready) draft?.save();
+    drawCoverage();
+    selCount.textContent = `(${selected.length})`;
+    jump.textContent = `Selected (${selected.length}) ↓`;
+    jump.disabled = action.disabled = !selected.length;
+    selBox.replaceChildren(...selected.map((id, i) => {
+      const q = byId.get(id);
+      const preview = q ? el("button", {
+        class: "seltext linkbtn", type: "button", "aria-haspopup": "dialog",
+        "aria-label": `Preview question ${i + 1}, ${sourceLabel(q)}`,
+        onclick: () => inspectSelection(reviewHead.parentElement, selected.map(k => byId.get(k)), i, finishInspection),
+      }, [el("strong", {}, (!allowShuffle && subtopicLabel(q)) || q.chapters?.map(chapterShort).join(", ") || q.topic),
+        el("small", {}, (omit.has(id) ? "Original · " : "") + sourceLabel(q))])
+        : el("span", { class: "seltext" }, "Question unavailable — remove or replace");
+      const handle = !allowShuffle ? el("span", { class: "move-grip", draggable: "true", "aria-hidden": "true",
+        title: "Drag to reorder", ondragstart: e => {
+          dragged = i;
+          e.dataTransfer.effectAllowed = "move";
+          e.dataTransfer.setData("text/plain", String(i + 1));
+        },
+        ondragend: () => { dragged = undefined; },
+      }) : null;
+      return el("li", {
+        ondragover: e => {
+          if (dragged === undefined || dragged === i) return;
+          e.preventDefault();
+          e.currentTarget.classList.add("drop-here");
+        },
+        ondragleave: e => e.currentTarget.classList.remove("drop-here"),
+        ondrop: e => {
+          if (dragged === undefined || dragged === i) return;
+          e.preventDefault();
+          finishInspection(dragged, i);
+          dragged = undefined;
+        },
+      }, [handle, el("span", { class: "selnum" }, `${i + 1}.`), positionPicker(i), preview,
+        el("span", { class: "selbtns" }, [
+          el("button", { class: "iconbtn sel-move sel-up", type: "button", title: "Move up", "aria-label": `Move question ${i + 1} up`, disabled: i === 0, onclick: () => move(i, -1) }, "↑"),
+          el("button", { class: "iconbtn sel-move sel-down", type: "button", title: "Move down", "aria-label": `Move question ${i + 1} down`, disabled: i === selected.length - 1, onclick: () => move(i, 1) }, "↓"),
+          el("button", { class: "iconbtn sel-remove", type: "button", title: "Remove", "aria-label": `Remove question ${i + 1}`, onclick: () => remove(i) }, "✕")])]);
+    }));
+    onPreview?.(inspect);
+  }
+  const pages = questionPages(100, showChoices, false);
+@@ 356 3 9 @@
+    if (ready) draft?.save();
+    filtered = exclude && skip.checked ? f.apply().filter(q => !omit.has(q.id)) : f.apply();
+    drawCoverage();
+    showChoices();
+  }
+  function showChoices(start = 0) {
+    visibleChecks.clear();
+    listBox.scrollTop = 0;
+    listBox.replaceChildren(...pages.slice(filtered, start).map((q) => {
+@@ 360 0 1 @@
+      visibleChecks.set(q.id, box);
+@@ 364 0 1 @@
+        if (box.checked) selBox.scrollTop = selBox.scrollHeight;
+@@ 365 2 2 @@
+      const preview = el("div", { class: "preview", tabindex: -1 });
+      const toggle = el("button", { class: "linkbtn", type: "button", "aria-expanded": "false" }, "preview");
+@@ 368 6 5 @@
+        const show = toggle.getAttribute("aria-expanded") !== "true";
+        toggle.setAttribute("aria-expanded", String(show));
+        toggle.textContent = show ? "close" : "preview";
+        if (show) previewWithAnswer(preview, q);
+        else preview.replaceChildren();
+@@ 380 7 29 @@
+  const randBtn = el("button", { class: "btn small", type: "button" });
+  function labelDraw() {
+    const left = remaining.length;
+    randBtn.textContent = left && randN.validity.valid && randN.valueAsNumber >= left
+      ? left === 1 ? "Add last question" : "Add all " + left + " remaining"
+      : "Add random questions";
+  }
+  randN.addEventListener("input", labelDraw);
+  function addQuestions(coverOnly) {
+    if (!coverOnly && !randN.reportValidity()) return;
+    const pool = shuffledPool(remaining.slice());
+    const requested = coverOnly ? 40 : randN.valueAsNumber;
+    appendDraw(mixedSample(pool, f.scopes, requested, { selected: picked(), coverOnly }));
+    if (randBtn.disabled || (coverOnly && complete.hidden)) undo.focus({ preventScroll: true });
+  }
+  function appendDraw(added) {
+    if (!added.length) return toast("No more questions match these filters.");
+    beforeDraw = selected.length;
+    selected.push(...added.map((q) => q.id));
+    for (const q of added) if (visibleChecks.has(q.id)) visibleChecks.get(q.id).checked = true;
+    drawSelected();
+    selBox.scrollTop = selBox.scrollHeight;
+    undo.textContent = `Undo last draw (${added.length})`;
+    undo.hidden = false;
+  }
+  randBtn.addEventListener("click", () => addQuestions(false));
+  complete.addEventListener("click", () => addQuestions(true));
+  if (draft) draft.snapshot = () => ({ ...f.snapshot(), count: randN.value,
+    ...(exclude && { omit: [...omit], skipOriginal: skip.checked, followUp }) });
+@@ 388 0 1 @@
+  ready = true;
+@@ 389 5 10 @@
+    unavailable: () => selected.some(id => !byId.has(id)),
+    question: id => byId.get(id),
+    returnFromPrint,
+    selectPreview(fn) { onPreview = fn; fn(); },
+    layout: (summary) => el("div", { class: "builder" }, [
+      el("div", { class: "panel pick-panel" }, [chooseHead, f.node, exclude,
+        el("div", { class: "row sample-actions" }, [shown, undo, el("div", { class: "sample-count" }, [randN, randBtn])]),
+        coverage, pages.top, listBox]),
+      el("div", { class: "panel sticky" }, [reviewHead, gaps, selBox, restore, summary,
+        shuffle ? el("div", { class: "paper-order" }, [action, shuffle]) : action]),
+@@ 399 0 8 @@
+async function assignmentReceipt(ref) {
+  try {
+    const snap = await getDoc(ref);
+    if (!snap.metadata?.hasPendingWrites && !snap.metadata?.fromCache) return snap.exists();
+  } catch { /* The first write may still have succeeded. */ }
+  return null;
+}
+
+@@ 400 1 1 @@
+  const showView = beginView();
+@@ 402 1 25 @@
+  if (!classes.length) return showView(el("section", {}, [el("p", {}, "Create a class first."), el("a", { class: "btn", href: "#/t/class/new" }, "New class")]));
+  let classId = presetClassId;
+  if (!classId) {
+    const latest = classes.map(c => ({ id: c.id, saved: readPreparation(user.uid, "class:" + c.id)?.saved || 0 }))
+      .sort((a, b) => b.saved - a.saved)[0];
+    classId = latest.id;
+  }
+  if (!classes.some(c => c.id === classId)) {
+    return showView(el("p", {}, ["This class is no longer available. ", el("a", { href: "#/t" }, "View classes")]));
+  }
+  // If the teacher left during a write, find the original assignment before
+  // offering to submit the same work again.
+  const pending = readPreparation(user.uid, "class:" + classId)?.pending;
+  if (pending) {
+    const receipt = await assignmentReceipt(doc(db, "classes", classId, "assignments", pending));
+    if (receipt === null) {
+      return showView(el("p", { role: "status" }, ["Waiting for confirmation. ",
+        el("button", { class: "linkbtn", onclick: () => assignmentBuilder(user, classId) }, "Check again")]));
+    }
+    if (receipt) {
+      removePreparation(user.uid, "class:" + classId);
+      return showView(el("p", {}, ["Assignment created. ",
+        el("a", { href: `#/t/results/${classId}/${pending}` }, "View assignment")]));
+    }
+  }
+@@ 404 9 6 @@
+  const classSel = el("select", {}, classes.map(c => el("option", { value: c.id, selected: c.id === classId }, c.name)));
+  const title = el("input", { type: "text", placeholder: "e.g. Kinematics 1" });
+  const dueInput = el("input", { type: "datetime-local", value: defaultDue() });
+  const reveal = el("select", {}, [el("option", { value: "after_submit" }, "After submission"),
+    el("option", { value: "after_due" }, "After the deadline"),
+    el("option", { value: "manual" }, "When I release them")]);
+@@ 414 3 63 @@
+  const draft = preparation(user.uid, "class:" + classId, { title, due: dueInput, reveal }, selected,
+    () => assignmentBuilder(user, classId));
+  const save = el("button", { class: "btn primary assign-now", type: "button" });
+  const pk = questionPicker(questions, topics, books, selected, draft, save);
+  classSel.addEventListener("change", () => {
+    const next = classSel.value;
+    if (next === classId) return;
+    const existing = readPreparation(user.uid, "class:" + next);
+    if (existing) {
+      const name = classSel.selectedOptions[0].textContent;
+      classSel.value = classId;
+      if (!confirm(`Open the draft for ${name}? Your current draft will stay in this tab.`)) return;
+      location.hash = "#/t/assign/" + next;
+      return;
+    }
+    classId = next;
+    draft.move("class:" + classId);
+    history.replaceState(null, "", "#/t/assign/" + classId);
+    showTarget();
+  });
+  const target = el("div", { class: "assignment-target", "aria-live": "polite" });
+  const timing = el("p", { class: "release-preview" });
+  const changeDeadline = el("button", { class: "linkbtn change-deadline", type: "button", onclick: () => {
+    confirmation.close();
+    dueInput.focus({ preventScroll: true });
+    dueInput.scrollIntoView?.({ block: "center" });
+  } }, "Change deadline");
+  function showTarget() {
+    const cls = classes.find(c => c.id === classId);
+    const n = cls.studentEmails?.length || 0;
+    save.textContent = (n ? "Assign to " : "Create for ") + cls.name;
+    target.replaceChildren(n ? `${n} student${n === 1 ? "" : "s"}` : el("span", {}, [
+      "No students yet. ", el("a", { href: "#/t/class/" + classId }, "Add students"),
+    ]));
+    const deadline = readDeadline(dueInput.value);
+    const now = Date.now();
+    const late = deadline <= now;
+    timing.textContent = reveal.value === "manual" ? "Answers when released by your teacher"
+      : reveal.value === "after_due" && !late && !isNaN(deadline) ? "Answers after " + fmtDate(deadline) : "Answers after submission";
+    target.append(
+      isNaN(deadline) ? el("span", { class: "error" }, "Set a deadline")
+        : el("span", { class: late ? "error" : "" }, [late ? "Past deadline · " : "Due ", dueLabel(deadline, now)]),
+      el("span", { class: "target-release" }, reveal.value === "manual" ? "You release the answers"
+        : reveal.value === "after_due" && !late ? "Answers after the deadline" : "Answers after submission"));
+    if (late) target.append(el("span", { class: "error" }, "All submissions will be late."), changeDeadline);
+  }
+  showTarget();
+  dueInput.addEventListener("change", showTarget);
+  reveal.addEventListener("change", showTarget);
+  function fixField(field, message) {
+    field.focus({ preventScroll: true });
+    field.scrollIntoView?.({ block: "center" });
+    field.setCustomValidity(message);
+    field.reportValidity();
+    field.addEventListener("input", () => field.setCustomValidity(""), { once: true });
+  }
+  function validAssignment() {
+    if (!title.value.trim()) return fixField(title, "Give this assignment a title.");
+    if (pk.unavailable()) return toast("Remove or replace unavailable questions before assigning.", "error");
+    const dueAt = readDeadline(dueInput.value);
+    if (isNaN(dueAt)) return fixField(dueInput, "Set a due date and time.");
+    return dueAt;
+  }
+@@ 418 4 9 @@
+    const dueAt = validAssignment();
+    if (!dueAt || save.disabled) return;
+    // A deadline can pass while the teacher is reviewing the assignment.
+    if (confirmation.open && dueAt <= Date.now() && !target.contains(changeDeadline)) {
+      showTarget();
+      changeDeadline.focus();
+      return;
+    }
+    if (confirmation.open) confirmation.close();
+@@ 423 0 35 @@
+    save.textContent = "Creating assignment…";
+    editor.inert = true;
+    const ref = doc(collection(db, "classes", classId, "assignments"));
+    draft.save(ref.id);
+    async function check() {
+      const receipt = await assignmentReceipt(ref);
+      if (!editor.isConnected) return;
+      if (receipt) return done();
+      if (receipt === false) {
+        notice.remove();
+        draft.save();
+        save.disabled = editor.inert = false;
+        showTarget();
+        return toast("Not assigned. Check the details and try again.", "error");
+      }
+      notice.hidden = false;
+      retry.disabled = false;
+    }
+    function done() {
+      const slot = "class:" + classId;
+      if (readPreparation(user.uid, slot)?.pending === ref.id) removePreparation(user.uid, slot);
+      if (!editor.isConnected) return;
+      const cache = dashboardCache.get(user);
+      const board = cache || { classes: null, asg: new Map() };
+      board.query = board.state = "";
+      board.returnTo = { href: `#/t/results/${classId}/${ref.id}`, created: true };
+      dashboardCache.set(user, board);
+      toast("Assignment created for " + classSel.selectedOptions[0].textContent + ".");
+      location.hash = "#/t";
+    }
+    const retry = el("button", { class: "linkbtn", type: "button", onclick: () => {
+      retry.disabled = true;
+      check();
+    } }, "Check again");
+    const notice = el("p", { role: "status", hidden: true, class: "error" }, ["Could not confirm this assignment. ", retry]);
+@@ 424 1 1 @@
+      await setDoc(ref, {
+@@ 428 3 7 @@
+      done();
+    } catch {
+      if (!editor.isConnected) return;
+      editor.before(notice);
+      await check();
+      if (notice.isConnected && !notice.hidden) notice.scrollIntoView?.({ block: "center" });
+    }
+@@ 433 5 95 @@
+  const builder = pk.layout(target);
+  const picker = builder.querySelector(".pick-panel");
+  const selection = builder.querySelector(".sticky");
+  const rows = selection.querySelector(".sellist");
+  const page = el("span", { "aria-live": "polite" });
+  const example = el("div", { class: "student-example" });
+  let current;
+  function preview(i) {
+    current = selected[i];
+    page.textContent = selected.length ? (i + 1) + " / " + selected.length : "";
+    previous.disabled = i <= 0;
+    next.disabled = i >= selected.length - 1;
+    for (const [j, row] of [...rows.children].entries()) row.classList.toggle("is-previewed", j === i);
+    const q = pk.question(current);
+    if (!q) {
+      example.replaceChildren(el("p", { class: "muted" }, selected.length ? "Question unavailable" : "Add a question to see how it looks."));
+      return;
+    }
+    const card = renderQuestion(q, { showSource: false });
+    card.removeAttribute("id");
+    card.querySelector(".qhead").remove();
+    card.querySelectorAll("button.opt").forEach(b => b.disabled = true);
+    example.replaceChildren(card);
+    if (example.isConnected && !student.hidden) typeset(example);
+  }
+  function step(delta) {
+    const index = selected.indexOf(current) + delta;
+    preview(index);
+    const row = rows.children[index];
+    if (row.offsetTop < rows.scrollTop || row.offsetTop + row.offsetHeight > rows.scrollTop + rows.clientHeight)
+      rows.scrollTop = row.offsetTop;
+  }
+  const previous = el("button", { type: "button", class: "iconbtn", "aria-label": "Previous question", onclick: () => step(-1) }, "‹");
+  const next = el("button", { type: "button", class: "iconbtn", "aria-label": "Next question", onclick: () => step(1) }, "›");
+  const student = el("aside", { class: "student-side" }, [
+    el("header", {}, [el("h2", {}, "Student preview"), previous, page, next]), example, timing,
+  ]);
+  const showPreview = el("button", { class: "linkbtn preview-jump", type: "button", onclick: () => {
+    returnToList.focus({ preventScroll: true });
+    student.scrollIntoView({ block: "start" });
+  } }, "Student preview ↓");
+  const returnToList = el("button", { class: "linkbtn preview-jump", type: "button", onclick: () => {
+    showPreview.focus({ preventScroll: true });
+    selection.scrollIntoView({ block: "start" });
+  } }, "↑ Back to editing");
+  student.prepend(returnToList);
+  const add = el("button", { class: "add-question", type: "button", onclick: () => picking(true) }, "+ Add question");
+  const done = el("button", { class: "btn primary", type: "button", onclick: () => picking(false) }, "Done");
+  const bank = picker.querySelector(".picklist");
+  let bankTop = 0;
+  function picking(open) {
+    // Hidden panels report zero scroll, including during the print detour.
+    if (!open) bankTop = bank.scrollTop;
+    picker.hidden = !open;
+    student.hidden = open;
+    builder.classList.toggle("choosing", open);
+    if (open) {
+      bank.scrollTop = bankTop;
+      picker.querySelector("h2").focus();
+    } else {
+      add.focus();
+      typeset(example);
+    }
+  }
+  picker.querySelector(".picker-head").append(done);
+  picker.hidden = true;
+  builder.append(student);
+  selection.querySelector(".undo-remove").after(el("div", { class: "add-and-preview" }, [add, showPreview]));
+  const mix = el("button", { type: "button", class: "linkbtn mix-questions", onclick: () => {
+    picking(true);
+    picker.querySelector(".mix-open")?.click();
+  } }, "Mix topics");
+  selection.querySelector(".picker-head").append(mix);
+  const details = el("strong");
+  // Preview the exact selection without using or replacing the standalone paper draft.
+  const printDraft = el("button", { type: "button", class: "linkbtn", onclick: () => {
+    const restore = pk.returnFromPrint(editor, review);
+    confirmation.close();
+    try {
+      showPaper({
+        title: title.value.trim(), questions: selected.map(pk.question), pages: paperPageOptions(),
+        nameLines: true, answerGrid: true, returnLabel: "← Back to review",
+      }, () => {
+        restore();
+        showTarget();
+        confirmation.showModal();
+        printDraft.focus({ preventScroll: true });
+      });
+      document.querySelector(".printbar button")?.focus({ preventScroll: true });
+    } catch (e) { toast(errMsg(e), "error"); }
+  } }, "Preview & print");
+  const confirmation = el("dialog", { class: "assignment-confirm", "aria-label": "Review assignment" }, [
+    el("h2", {}, "Review assignment"), el("div", { class: "review-paper" }, [details, printDraft]), target,
+    el("div", { class: "row" }, [
+      el("button", { type: "button", class: "btn", autofocus: true, onclick: () => confirmation.close() }, "Back to editing"), save,
+@@ 439 2 47 @@
+  ]);
+  const review = el("button", { type: "button", class: "btn primary review-assignment", "aria-haspopup": "dialog",
+    onclick: () => {
+      if (!validAssignment()) return;
+      showTarget();
+      details.textContent = title.value.trim() + " · " + selected.length + (selected.length === 1 ? " question" : " questions");
+      confirmation.showModal();
+    } }, "Review assignment");
+  const store = el("button", { type: "button", class: "linkbtn", onclick: () => {
+    if (draft.save()) toast("Draft saved in this tab.");
+  } }, "Save draft");
+  selection.append(el("div", { class: "assignment-actions" }, [store, review]));
+  pk.selectPreview((id = current) => {
+    preview(Math.max(0, selected.indexOf(id)));
+    showPreview.hidden = !selected.length;
+    student.classList.toggle("no-selection", !selected.length);
+    previous.hidden = next.hidden = page.hidden = selected.length < 2;
+    add.className = selected.length ? "linkbtn add-question" : "btn primary add-question";
+    review.disabled = !selected.length;
+    store.disabled = !selected.length && !title.value.trim();
+  });
+  title.addEventListener("input", () => { store.disabled = !selected.length && !title.value.trim(); });
+  const fields = el("div", { class: "formgrid assignment-fields" }, [
+    el("label", {}, ["Class", classSel]),
+    el("label", {}, [outsideHKTime ? "Due (HKT)" : "Due", dueInput]), el("label", {}, ["Release answers", reveal]),
+  ]);
+  selection.prepend(el("div", { class: "formgrid assignment-title" }, el("label", {}, ["Title", title])));
+  add.parentElement.after(fields);
+  const source = history.state?.fromLesson;
+  const back = source?.uid === user.uid && source.classId === classId && draft.filters?.followUp?.length
+    ? el("a", { href: `#/t/results/${classId}/${source.assignmentId}`, onclick: e => {
+      if (history.length < 2 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+      e.preventDefault();
+      history.back();
+    } }, source.number ? "← Back to Q" + source.number : "← Back to discussion")
+    : el("a", { href: "#/t" }, "← Classes");
+  const editor = el("section", { class: "assignment-editor" }, [
+    back,
+    el("div", { class: "builder-title" }, [el("h1", {}, "New assignment"), tourButton([
+      { target: () => mix, title: "Choose questions", text: "Mix topics across chapters, or add individual questions. Move them into the order you want." },
+      { target: () => student.querySelector("header"), title: "Check the student view", text: "Use the arrows to see each question in the order it will appear." },
+      { target: () => fields, title: "Class and deadline", text: "Choose when to release answers." },
+      { target: () => review, title: "Review before publishing", text: "Check the details before you confirm. Save draft keeps your work private." },
+    ], "Tour"), draft.node]),
+    builder, confirmation,
+  ]);
+  showView(editor);
+@@ 444 0 8 @@
+function paperPageOptions() {
+  return el("select", { "aria-label": "Teacher pages" }, [
+    el("option", { value: "key" }, "Answer key"),
+    el("option", { value: "both" }, "Key and worked solutions"),
+    el("option", { value: "solutions" }, "Worked solutions"),
+  ]);
+}
+
+@@ 446 1 1 @@
+ * then preview and print. Always start an assignment printout from the original order.
+@@ 449 1 29 @@
+  const showView = beginView();
+  const pages = paperPageOptions();
+  if (!assignmentId) return editPaper(user, showView, pages);
+
+  const snapshot = await getDoc(doc(db, "classes", classId, "assignments", assignmentId));
+  if (!snapshot.exists()) return showView(el("p", {}, ["This assignment is no longer available. ",
+    el("a", { href: "#/t" }, "Back to classes")]));
+  const source = snapshot.data();
+  const ids = source.questionIds || [];
+  const questions = await getQuestions(ids);
+  // Never shorten a paper to work around missing or retired questions.
+  if (!ids.length || questions.length !== ids.length || questions.some(q => q.active === false)) {
+    return editPaper(user, showView, pages, source);
+  }
+
+  showPaper({
+    title: source.title || defaultPaperTitle, questions, pages,
+    nameLines: true, answerGrid: true, fromAssignment: true,
+  }, async () => {
+    document.body.classList.remove("printmode");
+    const show = beginView();
+    try { await editPaper(user, show, pages, source); }
+    catch (err) { show(el("p", { class: "error" }, [errMsg(err), " ", el("a", { href: "#/t" }, "Back to classes")])); }
+  }, showView);
+}
+
+const defaultPaperTitle = "Physics — Multiple-choice questions";
+
+async function editPaper(user, showView, pages, source) {
+@@ 451 2 2 @@
+  const selected = [...(source?.questionIds || [])];
+  const title = el("input", { type: "text", placeholder: defaultPaperTitle, value: source?.title || "" });
+@@ 455 5 1 @@
+  const box = (label, on) => {
+@@ 461 1 1 @@
+    return { input: i, node: el("label", { class: "check" }, [i, " " + label]) };
+@@ 467 3 0 @@
+@@ 471 1 2 @@
+  const draft = source ? null : preparation(user.uid, "paper", { title, subtitle, minutes, pages,
+    ...Object.fromEntries(Object.entries(opt).map(([name, item]) => [name, item.input])) }, selected, () => paperBuilder(user));
+@@ 473 0 17 @@
+  const pk = questionPicker(questions, topics, books, selected, draft, previewBtn, true);
+  const changes = el("span");
+  const settings = el("details", { class: "paper-settings" }, [
+    el("summary", {}, ["Paper settings", changes]),
+    el("div", { class: "formgrid" }, [
+      el("label", {}, ["Subtitle", subtitle]), el("label", {}, ["Time allowed (min)", minutes]),
+    ]),
+    el("div", { class: "row paperopts" }, Object.values(opt).map(o => o.node)),
+  ]);
+  function describeSettings() {
+    const notes = [subtitle.value.trim() && "Subtitle", Number(minutes.value) > 0 && minutes.value + " min",
+      !opt.nameLines.input.checked && "No name lines", !opt.answerGrid.input.checked && "No answer boxes",
+      opt.source.input.checked && "Sources"];
+    changes.textContent = notes.filter(Boolean).join(" · ");
+  }
+  settings.addEventListener("input", describeSettings);
+  describeSettings();
+@@ 474 8 4 @@
+    el("div", { class: "builder-title" }, [el("h1", {}, "Printable paper"), draft?.node]),
+    source ? el("p", { class: "muted" }, "Edits affect this printout only.") : null,
+    el("div", { class: "formgrid paper-heading" }, [el("label", {}, ["Title", title]), settings]),
+    pk.layout(),
+@@ 483 2 6 @@
+  previewBtn.addEventListener("click", () => {
+    if (!minutes.checkValidity()) {
+      settings.open = true;
+      minutes.reportValidity();
+      return;
+    }
+@@ 487 3 0 @@
+@@ 491 1 5 @@
+      const qs = selected.map((id) => byId.get(id));
+      if (qs.some((q) => !q)) throw new Error("Remove or replace unavailable questions before previewing the paper.");
+      // Capture the mapping before returning to the editor. Zero means print only.
+      const original = new Map(source?.questionIds?.map((id, i) => [id, i + 1]));
+      const online = original.size ? selected.map(id => original.get(id) || 0) : null;
+@@ 493 1 2 @@
+        online: online?.some((n, i) => n !== i + 1) ? online : null,
+        title: title.value.trim() || defaultPaperTitle, subtitle: subtitle.value.trim(),
+@@ 496 3 3 @@
+        pages,
+      }, pk.returnFromPrint(editor, previewBtn));
+    } catch (e) { if (editor.isConnected) toast(errMsg(e), "error"); }
+@@ 501 1 1 @@
+  showView(editor);
+@@ 504 1 1 @@
+function letterGrid(n, fill, online) {
+@@ 506 0 1 @@
+  const row = label => el("tr", {}, online ? el("th", { scope: "row" }, label) : null);
+@@ 507 3 8 @@
+    const nums = row("Paper"), cells = row("Answer"), refs = online ? row("Online") : null;
+    cells.className = "paper-answers";
+    for (let i = r; i < Math.min(n, r + 10); i++) {
+      nums.append(el("th", { scope: "col" }, String(i + 1)));
+      cells.append(el("td", {}, fill ? fill(i) : ""));
+      if (refs) refs.append(el("td", {}, String(online[i] || "—")));
+    }
+    t.append(el("tbody", {}, [nums, cells, refs]));
+@@ 514 2 2 @@
+/** Start every preview on the student paper. Staff pages are fetched only on request. */
+export function showPaper(cfg, onBack, render = mount) {
+@@ 518 1 4 @@
+  const back = cfg.fromAssignment ? el("div", { class: "paper-actions" }, [
+    el("a", { href: "#/t", class: "x-back" }, "← Classes"),
+    el("button", { class: "btn", type: "button", onclick: onBack }, "Edit printout"),
+  ]) : el("button", { class: "btn", type: "button", onclick: onBack }, cfg.returnLabel || "← Back to edit");
+@@ 520 0 54 @@
+  const paper = el("div", { class: "paper" });
+  const school = el("div", { class: "paper-school" });
+  const { pages, online } = cfg;
+  const keys = new Map();
+  let teacher = false;
+  const status = el("span", { class: "muted", role: "status", hidden: true });
+  const copies = ["Student copy", "Teacher copy"].map((label, i) =>
+    el("button", { type: "button", class: "btn small", "aria-label": label, onclick: () => selectCopy(i === 1) }, label));
+  const include = () => ({ key: teacher && pages.value !== "solutions", solutions: teacher && pages.value !== "key" });
+  function fileName() {
+    const title = cfg.title.replace(/[\\/:*?"<>|]+/g, "").trim().replace(/\s+/g, "_") || "paper";
+    const pagesName = pages.value === "both" ? "key_and_solutions" : pages.value;
+    return title + (teacher ? "_teacher_" + pagesName : "_student");
+  }
+  async function selectCopy(withAnswers) {
+    status.hidden = true;
+    if (withAnswers && !keys.size) {
+      setBusy(true);
+      status.textContent = "Loading answers…";
+      status.hidden = false;
+      try {
+        const marks = await loadKeys(qs.map(q => q.id), true);
+        if (!paper.isConnected) return;
+        // Freeze one snapshot for both formats and all copy changes in this preview.
+        for (const q of qs) {
+          const entry = marks.get(q.id) || {};
+          const options = q.optionKeys || ["A", "B", "C", "D"];
+          keys.set(q.id, options.includes(entry.answer) ? entry : { ...entry, answer: null });
+        }
+        status.hidden = true;
+      } catch (error) {
+        status.textContent = needsTeacher(error) ? teacherSignIn : "Answers unavailable. Choose Teacher copy to retry.";
+        return;
+      } finally { setBusy(false); }
+    }
+    teacher = withAnswers;
+    copies.forEach((btn, i) => btn.setAttribute("aria-pressed", String((i === 1) === teacher)));
+    pages.hidden = !teacher;
+    school.textContent = "Sing Yin Secondary School · Physics";
+    if (teacher) school.append(" · ", el("strong", {}, "Teacher copy"));
+    showPages();
+  }
+  pages.onchange = () => { status.hidden = true; showPages(); };
+  function setBusy(busy) {
+    for (const btn of [printBtn, wordBtn, pages, ...copies]) btn.disabled = busy;
+  }
+  const jumps = el("nav", { class: "paper-jumps", "aria-label": "Teacher pages", hidden: true });
+  const bar = el("div", { class: "printbar noprint" }, [back,
+    el("div", { class: "paper-copies", role: "group", "aria-label": "Paper version" }, [...copies, pages]),
+    el("div", { class: "paper-exports" }, [printBtn, wordBtn]), jumps, status]);
+  function verifyFigures(isMissing) {
+    const affected = qs.flatMap((q, i) => isMissing(q, i) ? ["Q" + (i + 1)] : []);
+    return !affected.length || confirm("Missing figures in " + affected.join(", ") + ". Continue without them?");
+  }
+@@ 521 1 2 @@
+    setBusy(true); wordBtn.textContent = "Preparing Word file…";
+    status.hidden = true;
+@@ 523 1 6 @@
+      const buildPaperDocx = await loadWord().catch(() => null);
+      if (!buildPaperDocx) {
+        status.textContent = "Couldn’t load Word export. Check your connection and choose Download Word again.";
+        status.hidden = false;
+        return;
+      }
+@@ 527 0 1 @@
+        if (!paper.isConnected) return;
+@@ 535 3 5 @@
+      if (!paper.isConnected) return;
+      const { blob, missing } = await buildPaperDocx({ ...cfg, ...include(),
+        questions: qs.map((q) => ({ ...q, sourceLabel: sourceLabel(q) })), keys: teacher ? keys : new Map(), figures });
+      if (!paper.isConnected || !verifyFigures(q => missing.has(q.id))) return;
+      const name = fileName() + ".docx";
+@@ 541 4 9 @@
+      status.textContent = missing.size ? "Word file ready with missing figures." : "Word file ready.";
+      status.hidden = false;
+    } catch (error) {
+      status.textContent = needsTeacher(error)
+        ? "Sign in with a teacher account to download the figures."
+        : "Couldn’t prepare the Word file. Try again or save as PDF.";
+      status.hidden = false;
+    }
+    finally { setBusy(false); wordBtn.textContent = "Download Word (.docx)"; }
+@@ 546 3 0 @@
+@@ 550 1 1 @@
+    school,
+@@ 558 1 2 @@
+  const rows = qs.map((q, i) => enablePaperZoom(renderPrintQuestion(q, i + 1, { showSource: cfg.source }), "Question " + (i + 1)));
+  paper.append(...rows);
+@@ 560 4 11 @@
+  function linkPage(section, label, count) {
+    const jump = el("button", { type: "button", class: "linkbtn", onclick: () => {
+      backToOptions.focus({ preventScroll: true });
+      section.scrollIntoView?.({ block: "start" });
+    } }, `${label} ${count}/${qs.length} ↓`);
+    const backToOptions = el("button", { type: "button", class: "linkbtn noprint", onclick: () => {
+      jump.focus({ preventScroll: true });
+      bar.scrollIntoView?.({ block: "start" });
+    } }, "↑ Print options");
+    section.prepend(backToOptions);
+    jumps.append(jump);
+@@ 565 6 23 @@
+  // Link positions on this printout, even if the online order was different.
+  function pairSolution(i, heading) {
+    const number = rows[i].querySelector(".pq-num");
+    const jump = target => {
+      target.focus({ preventScroll: true });
+      target.scrollIntoView?.({ block: "start" });
+    };
+    const link = (node, label, go) => {
+      const button = el("button", { class: "paper-ref", type: "button", title: label, "aria-label": label,
+        onclick: go }, node.textContent);
+      node.replaceChildren(button);
+      return button;
+    };
+    const down = link(number, "View answer for question " + (i + 1), () => jump(up));
+    const up = link(heading, heading.textContent + " · Back to question " + (i + 1), () => jump(down));
+  }
+  function showPages() {
+    jumps.replaceChildren();
+    jumps.hidden = !teacher;
+    paper.querySelectorAll(".pq-num .paper-ref").forEach(link => link.replaceWith(link.textContent));
+    paper.querySelectorAll(".paper-key, .paper-sols").forEach(section => {
+      window.MathJax?.typesetClear?.([section]);
+      section.remove();
+@@ 572 1 27 @@
+    if (!teacher) return;
+    const missing = qs.flatMap((q, i) => keys.get(q.id).answer ? [] : ["Q" + (i + 1)]);
+    const { key, solutions } = include();
+    if (key) {
+      paper.append(el("section", { class: "paper-key pagebreak" }, [el("h2", {}, `Answer key — ${cfg.title}`),
+        letterGrid(qs.length, (i) => keys.get(qs[i].id).answer || "—", online),
+        online?.includes(0) ? el("p", {}, "Online: — means this question is on the printout only.") : null,
+        cfg.source ? el("ol", { class: "paper-srclist" }, qs.map((q) => el("li", {}, sourceLabel(q)))) : null]));
+      linkPage(paper.lastElementChild, "Answer key", qs.length - missing.length);
+    }
+    if (solutions) {
+      const sec = el("section", { class: "paper-sols pagebreak" }, [el("h2", {}, `Worked solutions — ${cfg.title}`)]);
+      qs.forEach((q, i) => {
+        const k = keys.get(q.id);
+        const reference = !online ? "" : online[i] ? " · Online Q" + online[i] : " · Print only";
+        const heading = el("div", { class: "paper-sol-head" }, `${i + 1}. Answer: ${k.answer || "—"}` + reference);
+        pairSolution(i, heading);
+        const row = el("div", { class: "paper-sol" }, [heading,
+          solutionText(k.solution, { print: true }) || el("p", { class: "muted" }, "No worked solution yet.")]);
+        sec.append(enablePaperZoom(row, "Solution " + (i + 1)));
+      });
+      wrapReadingTables(sec, "Solution");
+      linkPage(sec, "Solutions", sec.querySelectorAll(".paper-sol > .soltext").length);
+      paper.append(sec);
+      typeset(sec);
+    }
+    if (missing.length) jumps.append(el("span", { role: "status" }, "No valid answer for " + missing.join(", ") + "."));
+@@ 574 0 1 @@
+  selectCopy(false);
+@@ 575 1 3 @@
+    setBusy(true);
+    status.textContent = "Preparing printout…";
+    status.hidden = false;
+@@ 577 1 1 @@
+    await Promise.race([Promise.all(imgs.map((im) => im.complete && (im.src || !im.classList.contains("figure")) ? null : new Promise((r) => { im.addEventListener("load", r, { once: true }); im.addEventListener("error", r, { once: true }); }))),
+@@ 579 3 18 @@
+    const ready = await typeset(paper);
+    await document.fonts?.ready;
+    setBusy(false);
+    if (!ready) {
+      status.textContent = "Check the equations, then choose Print again.";
+      return;
+    }
+    status.hidden = true;
+    const solutions = paper.querySelectorAll(".paper-sol");
+    const missing = section => section && (section.querySelector(".diagram-error") ||
+      [...section.querySelectorAll("img")].some(im => !im.complete || !im.naturalWidth));
+    if (paper.isConnected && verifyFigures((q, i) => missing(rows[i]) || missing(solutions[i]) ||
+      rows[i].querySelectorAll(".pq-figs img").length < (q.figures?.length || 0))) {
+      const title = document.title;
+      document.title = fileName();
+      try { window.print(); }
+      finally { document.title = title; }
+    }
+@@ 583 4 1 @@
+  if (render(el("div", {}, [bar, paper]))) document.body.classList.add("printmode");
+@@ 590 1 0 @@
+@@ 598 20 24 @@
+function teacherStandings(r) {
+  if (!r.rows.length) return [el("p", { class: "muted" }, "No points in this period yet.")];
+  const columns = ["Practice sets", "Assignments", "Explain cards", "Check-in bonuses", "Email"];
+  const table = el("table", { class: "grid board" }, el("tr", {},
+    ["#", "Student", "Points", "% correct", ...columns].map(h => el("th", { scope: "col" }, h))));
+  for (const x of r.rows) {
+    const values = [x.sets, x.asg, x.cards, x.bonus].map(n => String(n || 0)).concat(x.email || "–");
+    const toggle = el("button", { type: "button", "aria-expanded": "false", class: "board-name" }, x.label);
+    const row = el("tr", {}, [
+      rankCell(x.rank), el("td", {}, [el("span", {}, x.label), toggle]), el("td", {}, String(x.pts)), pctCell(x),
+      ...values.map(value => el("td", {}, value)),
+    ]);
+    table.append(row);
+    let extra;
+    toggle.onclick = () => {
+      if (extra) { extra.remove(); extra = null; }
+      else {
+        const list = el("dl", {}, columns.flatMap((label, i) => [el("dt", {}, label), el("dd", {}, values[i])]));
+        extra = el("tr", { class: "board-detail" }, el("td", { colspan: 4 }, list));
+        row.after(extra);
+        extra.scrollIntoView?.({ block: "nearest" });
+      }
+      toggle.setAttribute("aria-expanded", String(!!extra));
+    };
+@@ 619 2 9 @@
+  const n = r.rows.length;
+  return [el("p", { class: "muted" }, `${r.title || r.form} · ${n} student${n === 1 ? "" : "s"} with points`), table];
+}
+
+export async function leaderboardView() {
+  const showView = beginView();
+  const picker = await teacherBoardPicker();
+  const { controls, body, refresh } = boardControls(picker, teacherStandings);
+  const rebuild = el("button", { class: "btn small", type: "button" }, "Recount from results");
+@@ 624 2 4 @@
+    try {
+      const r = await api.rebuildLeaderboards({});
+      if (rebuild.isConnected) { toast(`Recounted points for ${r.students} students.`); refresh(); }
+    } catch (e) { toast(errMsg(e), "error"); }
+@@ 628 4 5 @@
+  const help = pointsPanel(true);
+  help.querySelector("h2").textContent = "Scoring and recount";
+  help.append(el("p", {}, "Students see the top 10 and their own rank. Their class name sets their form (e.g. 4A → F4)."),
+    el("p", {}, "% correct includes practice and assignments in the selected period. Recount to include older results."), rebuild);
+  if (showView(el("section", { class: "leaderboard teacher-board" }, [el("h1", {}, "Leaderboard"), controls, help, body]))) refresh();
+@@ 639 1 1 @@
+  if (a.reveal === "after_due") return !a.dueAt || +toDate(a.dueAt) <= now;
+@@ 642 2 42 @@
+
+// Choose topics independently of slides. The preview and draft use the
+// same shuffled pool, so a shared question counts just once.
+function chooseFollowUp(host, choices, pool, existing) {
+  const dialog = el("dialog", { class: "selected-preview follow-topics", "aria-label": "Follow-up topics" });
+  const list = el("div", { class: "selected-body" });
+  const count = el("span", { role: "status" });
+  let selected, accepted = false;
+  const proceed = el("button", { type: "button", class: "btn primary", onclick: () => {
+    accepted = true;
+    dialog.close();
+  } }, existing ? "Add to draft" : "Create draft");
+  if (existing?.fields?.title) list.append(el("p", { class: "muted" }, "Add to “" + existing.fields.title + "”"));
+  const options = choices.map(({ scope, numbers, available }) => {
+    const input = el("input", { type: "checkbox", checked: available, disabled: !available, onchange: update });
+    list.append(el("label", {}, [input, el("span", {}, [
+      scope.subtopic || [chapterShort(scope.chapter), chapterName(scope.chapter)].filter(Boolean).join(" · "),
+      el("small", {}, numbers.map(n => "Q" + n).join(", ") + (available ? "" : " · No new questions")),
+    ])]));
+    return { input, scope };
+  });
+  function update() {
+    const topics = options.filter(o => o.input.checked).map(o => o.scope);
+    const additions = mixedSample(pool, topics, topics.length, { coverOnly: true });
+    selected = { topics, additions };
+    proceed.disabled = !additions.length;
+    count.textContent = additions.length ? additions.length + (additions.length === 1 ? " new question" : " new questions") : "Choose a topic";
+  }
+  update();
+  dialog.append(el("header", {}, [
+    el("h2", {}, "Follow-up topics"),
+    el("button", { type: "button", class: "linkbtn", onclick: () => dialog.close() }, "Cancel"),
+  ]), list, el("footer", {}, [count, proceed]));
+  options.find(o => o.input.checked).input.autofocus = true;
+  host.after(dialog);
+  return new Promise(resolve => {
+    dialog.addEventListener("close", () => {
+      dialog.remove();
+      resolve(accepted ? selected : null);
+    }, { once: true });
+    dialog.showModal();
+  });
+@@ 646 2 66 @@
+// Keep the class totals and export independent of the private follow-up list.
+function submissionView(table, rows, qids, answers) {
+  const heading = el("h2", { tabindex: -1 }, "Submissions");
+  const list = el("div", { class: "scroll results-scroll", tabindex: 0, role: "region", "aria-label": "Student responses" }, table);
+  const filters = el("div", { class: "submission-filters", role: "group", "aria-label": "Filter submissions" });
+  const toolbar = el("div", { class: "submission-heading" }, [heading, filters]);
+  const back = el("button", { class: "linkbtn", type: "button", hidden: true }, "Back to discussion");
+  toolbar.append(back);
+  const all = () => true;
+  let group = {};
+  function display(name, include, trigger, number) {
+    heading.textContent = name;
+    back.hidden = !number;
+    filters.hidden = !number && filters.childElementCount <= 1;
+    filters.classList.toggle("other-groups", !!number);
+    for (const button of filters.children) button.setAttribute("aria-pressed", String(button === trigger));
+    table.querySelectorAll("tr.foot").forEach(row => { row.hidden = include !== all; });
+    table.dataset.slice = number ? "question" : include === missing ? "missing" : "all";
+    table.querySelectorAll(".focus-column").forEach(cell => cell.classList.remove("focus-column"));
+    if (number) table.rows[0].cells[number + 2].classList.add("focus-column");
+    for (const item of rows) {
+      item.row.hidden = !include(item);
+      if (number) item.row.cells[number + 2].classList.add("focus-column");
+    }
+    list.scrollTo?.(0, 0);
+  }
+  const missing = item => !item.at;
+  for (const [label, include, filter] of [["All", all, "all"], ["Not submitted", missing, "missing"], ["Late", item => item.at?.late, "late"]]) {
+    const n = rows.filter(include).length;
+    if (!n && include !== all) continue;
+    filters.append(el("button", {
+      type: "button", "aria-pressed": String(include === all), value: filter,
+      onclick: e => {
+        group = { filter };
+        display("Submissions", include, e.currentTarget);
+        if (filters.hidden) heading.focus({ preventScroll: true });
+      },
+    }, `${label} (${n})`));
+  }
+  filters.hidden = filters.childElementCount <= 1;
+  function showStudents(number, filter, source, returnToSource) {
+    const id = qids[number - 1];
+    const { option, blank } = filter;
+    group = { qid: id, ...filter };
+    const empty = blank || option === "Blank";
+    const match = ({ at }) => {
+      if (!at) return false;
+      const value = at.responses?.[id];
+      if (empty) return !value;
+      return option ? value === option : value && value !== answers[id];
+    };
+    const title = empty ? "Blank" : option ? "Chose " + option : "Incorrect";
+    display(`Q${number} · ${title} (${rows.filter(match).length})`, match, null, number);
+    back.textContent = option ? "Back to question" : "Back to discussion";
+    back.onclick = () => {
+      const target = returnToSource() || source;
+      target.focus({ preventScroll: true });
+      target.scrollIntoView?.({ block: "center" });
+    };
+    heading.focus({ preventScroll: true });
+    toolbar.scrollIntoView?.({ block: "start" });
+  }
+  return { toolbar, list, showStudents, heading, filters, group: () => ({ ...group, left: list.scrollLeft, top: list.scrollTop }) };
+}
+
+async function readResults(classId, assignmentId) {
+@@ 649 1 1 @@
+  if (!cSnap.exists() || !aSnap.exists()) return null;
+@@ 654 2 2 @@
+    getDocs(assignmentAttempts(classId, assignmentId)),
+    assignmentFeedback(classId, assignmentId).catch((e) => { console.warn(e); return null; }),
+@@ 664 0 16 @@
+  return { cls, a, qids, questions, attemptsSnap, fbk, answers, solutions,
+    cached: [cSnap, aSnap, attemptsSnap].some(s => s.metadata?.fromCache) };
+}
+
+// Only the mounted results page needs a deadline reminder.
+let resultsTimer;
+function cancelResultsTimer() {
+  window.clearTimeout(resultsTimer);
+  window.removeEventListener("hashchange", cancelResultsTimer);
+}
+
+export async function resultsView(user, classId, assignmentId, updated) {
+  const showView = beginView();
+  const data = updated || await readResults(classId, assignmentId);
+  if (!data) return showView(el("p", { class: "error" }, "Not found."));
+  const { cls, a, qids, questions, attemptsSnap, fbk, answers, solutions } = data;
+@@ 667 2 30 @@
+  // Keep the assignment URL and both tables intact. Move the rendered
+  // question into the dialog so figures and worked solutions are reused.
+  function showQuestion(number, source, feedbackFirst = false) {
+    const card = document.getElementById("q-" + qids[number - 1]);
+    const placeholder = document.createComment("question");
+    card.replaceWith(placeholder);
+    const feedback = feedbackFirst && card.querySelector(".fbk-sum");
+    const title = (feedback ? "Feedback · Q" : "Question ") + number;
+    const dialog = el("dialog", { class: "selected-preview result-question", "aria-label": title });
+    const close = el("button", { type: "button", class: "linkbtn", onclick: () => dialog.close() }, "Close");
+    dialog.append(el("header", {}, [el("h2", {}, title), close]),
+      el("div", { class: "selected-body quiz", tabindex: 0 }, [feedback, card]));
+    const choice = discussion?.discussionChoice(number);
+    if (choice) dialog.append(choice);
+    dialog.addEventListener("close", () => {
+      if (feedback) card.append(feedback);
+      placeholder.replaceWith(card);
+      dialog.remove();
+      if (source.closest("tr[hidden]")) discussion?.panel.querySelector(".lesson-filter input")?.focus();
+    }, { once: true });
+    qBox.after(dialog);
+    source.focus({ preventScroll: true });
+    dialog.showModal();
+  }
+  const completeKey = qids.every(id => answers[id]);
+  const head = el("tr", {}, [el("th", {}, "Student"), el("th", {}, "Saved score"), el("th", {}, "Submitted")]
+    .concat(qids.map((id, i) => el("th", { class: "qcol" }, el("button", {
+      class: "linkbtn", type: "button", "aria-haspopup": "dialog", "aria-label": "View question " + (i + 1),
+      onclick: e => showQuestion(i + 1, e.currentTarget),
+    }, `Q${i + 1}`)))));
+@@ 670 0 1 @@
+  const studentRows = [];
+@@ 672 0 1 @@
+  const changed = new Map();
+@@ 675 2 9 @@
+    const name = studentLabel(cls, email, at?.name);
+    const prefix = cls.name + " ";
+    const label = name.startsWith(prefix)
+      ? [el("span", { class: "class-prefix" }, prefix), name.slice(prefix.length)] : name;
+    const cells = [el("td", { class: "nowrap" }, el("a", { href: recordHref(classId, email), title: "Full record for this student", "aria-label": name, onclick: openRecord }, label))];
+    const submittedText = at ? fmtDate(at.submittedAt) + (at.late ? " (late)" : "") : "not submitted";
+    const timeClass = at?.late ? "late" : "muted";
+    cells[0].append(el("small", { class: "submission-time " + timeClass }, submittedText));
+    if (!at) { cells.push(el("td", { class: "muted" }, "—"), el("td", { class: timeClass }, submittedText)); qids.forEach(() => cells.push(el("td", {}))); }
+@@ 680 0 1 @@
+        "aria-label": "Reset submission for " + studentLabel(cls, email, at.name),
+@@ 681 3 20 @@
+          if (!confirm(`Reset ${studentLabel(cls, email, at.name)}’s submission for “${a.title}” (${at.score}/${at.total})? This deletes their answers so they can try again.`)) return;
+          reset.disabled = true;
+          reset.textContent = "Resetting…";
+          try {
+            const { status } = await api.resetSubmission({ attemptId: at.id, submittedAt: at.submittedAt.toMillis() });
+            if (!table.isConnected) return;
+            toast(status === "reset" ? "Submission reset." : status === "missing"
+              ? "Already reset." : "A newer submission was kept.");
+            if (!table.closest("[hidden]")) {
+              remember({ group: submissions.group() });
+              recordFocus.set(user, { route, href: cells[0].querySelector("a").hash });
+            }
+            resultsView(user, classId, assignmentId);
+          } catch (e) {
+            if (reset.isConnected) {
+              reset.disabled = false;
+              reset.textContent = "reset";
+              toast(errMsg(e), "error");
+            }
+          }
+@@ 685 1 2 @@
+      const scoreCell = el("td", {}, [`${at.score}/${at.total} `, reset]);
+      cells.push(scoreCell, el("td", { class: at.late ? "late" : "" }, submittedText));
+@@ 691 1 3 @@
+        const state = !r ? "Blank" : !answers[id] ? "Unmarked" : ok ? "Correct" : "Incorrect";
+        cells.push(el("td", { class: `cell ${!r ? "blank" : !answers[id] ? "" : ok ? "ok" : "no"}`,
+          "aria-label": [r, state].filter(Boolean).join(", "), title: state }, r || "·"));
+@@ 693 0 6 @@
+      // Count the highlighted cells for comparison only. The saved mark is authoritative.
+      const matches = cells.filter(c => c.classList.contains("ok")).length;
+      if (completeKey && matches !== at.score) {
+        changed.set(email, matches);
+        scoreCell.append(el("div", { class: "muted small" }, `Current key: ${matches}/${qids.length}`));
+      }
+@@ 694 1 3 @@
+    const row = el("tr", { class: at ? "" : "missing" }, cells);
+    table.append(row);
+    studentRows.push({ row, at });
+@@ 697 2 2 @@
+    .concat(qids.map((id, i) => el("td", {}, submitted && answers[id] ? `${pct(correctCount[i], submitted)}%` : "—")))));
+  if (fbk?.size) {
+@@ 712 1 1 @@
+    rows.push(["", "", "(current answer key)", "", "", "", "", "", "", ...qids.map((id) => answers[id] || "")]);
+@@ 717 0 6 @@
+    }
+    // Keep all existing CSV columns in place for users' spreadsheets.
+    if (changed.size || !completeKey) {
+      rows[0].push("current_key_matches");
+      rows[1].push("");
+      students.forEach((email, i) => rows[i + 2].push(completeKey ? (changed.get(email) ?? byEmail.get(email)?.score ?? "") : ""));
+@@ 724 8 34 @@
+  const found = new Map(questions.map((q) => [q.id, q]));
+  const items = [];
+  const excluded = new Map();
+  qids.forEach((id, i) => {
+    const q = found.get(id), number = i + 1, d = dist[i];
+    // Keep historical work accessible without adding retired material to a lesson.
+    const reason = !q ? "Question unavailable" : q.active === false ? "Out of syllabus" : null;
+    if (reason) {
+      if (!excluded.has(reason)) excluded.set(reason, el("div", { class: "row" }, reason));
+      excluded.get(reason).append(el("button", { type: "button", class: "linkbtn", "aria-haspopup": "dialog",
+        onclick: e => showQuestion(number, e.currentTarget) }, "Q" + number));
+    } else {
+      items.push({ q, number, counts: d, answer: answers[id], solution: solutions[id],
+        feedback: fbk ? fbk.get(id) || [] : null });
+    }
+    const card = q ? renderQuestion(q, { number, review: { answer: answers[id], teacher: true, solution: solutions[id] } })
+      : el("section", { id: `q-${id}` }, el("h3", {}, `Question ${number} is unavailable.`));
+    if (q && reason) card.querySelector(".qhead").append(el("span", { class: "muted" }, reason));
+    const keys = q ? q.optionKeys || ["A", "B", "C", "D"] : Object.keys(d).sort();
+    const bars = el("div", { class: "dist" }, keys.map((k) => el("span", { class: k === answers[id] ? "key" : "" }, `${k}: ${d[k] || 0}`)));
+    if (keys.length) card.append(el("div", { class: "muted" }, ["Chosen by students — ", bars]));
+    qBox.append(card);
+    const sum = feedbackSummary(fbk?.get(id), cls, {
+      href: `#/t/feedback/${classId}/${assignmentId}/${i + 1}`,
+      onclick: e => {
+        if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.defaultPrevented) return;
+        e.preventDefault();
+        const mode = tabs.querySelector('[aria-pressed="true"]').textContent;
+        remember({ question: id, feedbackMode: mode, group: mode === "By student" ? submissions.group() : null });
+        location.hash = e.currentTarget.hash;
+        history.replaceState({ fromResults: route }, "");
+      },
+    }, byEmail);
+    if (sum) card.append(sum);
+@@ 733 1 0 @@
+@@ 735 2 83 @@
+  // Use all the original tags, keeping duplicate concepts and question numbers together.
+  const prepare = async (picks, current) => {
+    const bank = await getAllQuestions();
+    if (!current()) return;
+    const existing = readPreparation(user.uid, "class:" + classId);
+    const href = "#/t/assign/" + classId;
+    if (existing?.pending) return el("span", {}, ["Check the previous assignment first. ",
+      el("a", { href }, "Check submission")]);
+    const scopes = new Map();
+    for (const q of picks) {
+      const tags = q.subtopics?.length ? q.subtopics.map(subtopic => ({ subtopic }))
+        : (q.chapters || []).map(chapter => ({ chapter }));
+      for (const scope of tags) {
+        const key = scope.subtopic ? "s:" + scope.subtopic : "c:" + scope.chapter;
+        if (!scopes.has(key)) scopes.set(key, { scope, numbers: [] });
+        scopes.get(key).numbers.push(qids.indexOf(q.id) + 1);
+      }
+    }
+    if (!scopes.size) return "No topic is available for these questions. Select another question.";
+    const previous = existing?.filters?.skipOriginal === false ? [] : existing?.filters?.omit || [];
+    const used = new Set([...qids, ...previous, ...(existing?.ids || [])]);
+    const pool = shuffledPool(bank.filter(q => !used.has(q.id)));
+    const choices = [...scopes.values()];
+    for (const choice of choices) choice.available = pool.some(q => inScope(q, choice.scope));
+    let topics = choices.map(c => c.scope);
+    if (!choices.some(c => c.available)) return el("span", {}, [
+      "No other questions match these topics. Select a different topic or ",
+      el("a", { href }, existing ? "open the class draft" : "choose questions yourself"), "."]);
+    let additions;
+    if (topics.length > 1) {
+      const selection = await chooseFollowUp(tabs, choices, pool, existing);
+      if (!selection || !current()) return;
+      ({ topics, additions } = selection);
+    } else {
+      additions = mixedSample(pool, topics, 1);
+      if (existing && !confirm(`Add 1 new question to your draft for ${cls.name}? Your selection, title and settings will stay in place.`)) return;
+    }
+    if (!prepareFollowUp(user.uid, classId, a, existing, additions.map(q => q.id), topics))
+      return "Couldn’t save a draft in this tab. Check browser storage and try again.";
+    const number = lesson.discussion ? null : qids.indexOf(picks[0].id) + 1;
+    remember({ fromDraft: true, ...(!lesson.discussion && { question: picks[0].id }) });
+    location.hash = href;
+    history.replaceState({ fromLesson: { uid: user.uid, classId, assignmentId, number } }, "");
+  };
+
+  const submissions = submissionView(table, studentRows, qids, answers);
+  // Keep the private list usable during the read. If the teacher leaves it,
+  // starts editing or opens a question, do not replace the new screen.
+  const refresh = el("button", { type: "button", class: "linkbtn refresh-submissions", onclick: async () => {
+    const current = () => refresh.isConnected && !refresh.closest("[hidden]") &&
+      !table.querySelector("button:disabled") && !release.disabled && !document.querySelector("dialog[open]");
+    if (!current() || refresh.disabled) return;
+    refresh.disabled = true;
+    refresh.textContent = "Refreshing…";
+    try {
+      const latest = await readResults(classId, assignmentId);
+      if (!current()) return;
+      if (!latest) return mount(el("p", { class: "error" }, "Not found."));
+      if (latest.cached) return toast("Offline. Still showing the previous list.", "error");
+      remember({ group: submissions.group() });
+      await resultsView(user, classId, assignmentId, latest);
+    } catch {
+      if (current()) toast("Couldn’t refresh. Still showing the previous list.", "error");
+    } finally {
+      refresh.disabled = false;
+      refresh.textContent = "Refresh";
+    }
+  } }, "Refresh");
+  submissions.heading.after(refresh);
+  const scheduled = { ...a, released: false };
+  const visible = el("p", { class: "muted", role: "status" });
+  const release = el("button", { class: "btn small", type: "button" },
+    !a.released ? "Release answers & solutions now" : a.reveal === "after_due" ? "Hide until deadline" : "Hide answers & solutions again");
+  function syncRelease() {
+    const automatic = revealState(scheduled);
+    editBtn.hidden = !editBox.hidden;
+    release.hidden = automatic || !editBox.hidden;
+    visible.textContent = !a.reveal || a.reveal === "after_submit" ? "Answers after submission"
+      : automatic ? "Answers released" : a.released ? (a.reveal === "after_due" ? "Answers released early" : "Answers released")
+      : a.reveal === "manual" ? "Answers hidden" : "Answers hidden until the deadline";
+    if (automatic && a.reveal === "after_due") discussion?.deadlinePassed();
+    if (!editBox.hidden) previewTiming();
+  }
+@@ 738 0 5 @@
+    if (!editBox.hidden || revealState(scheduled)) return syncRelease();
+    const accepted = a.released || confirm(`Release answers for “${a.title}” now? Students who have submitted will be able to see the solutions.`);
+    // A native confirmation can outlast the scheduled release.
+    if (!accepted || revealState(scheduled)) return syncRelease();
+    release.disabled = editBtn.disabled = true;
+@@ 739 2 4 @@
+      await updateDoc(aRef, { released: !a.released });
+      if (!release.isConnected) return;
+      toast(!a.released || revealState(scheduled) ? "Answers released."
+        : a.reveal === "after_due" ? "Answers hidden until the deadline." : "Answers hidden.");
+@@ 742 1 1 @@
+    } catch (e) { release.disabled = editBtn.disabled = false; if (release.isConnected) toast(errMsg(e), "error"); }
+@@ 746 2 20 @@
+  // An after-submit answer is private until the whole class has submitted.
+  // Recheck at presentation time in case the release setting has changed.
+  const enrolled = cls.studentEmails || [];
+  const waiting = enrolled.filter(email => !byEmail.has(email)).length;
+  const restriction = !revealState(a) ? "Answers hidden"
+    : a.released || a.reveal === "after_due" ? ""
+    : waiting ? `${waiting} still to submit` : !enrolled.length ? "No students enrolled" : "";
+  const updates = el("p", { role: "status", class: "notice", hidden: true }, [
+    "Submissions have changed. ", el("button", { type: "button", class: "linkbtn",
+      onclick: () => resultsView(user, classId, assignmentId) }, "Reload results"),
+  ]);
+  const canDiscuss = async (qid, responses = false) => {
+    const latest = await api.checkDiscussion({ classId, assignmentId, qid, responses });
+    if (latest.counts) {
+      const prior = dist[qids.indexOf(qid)];
+      if (latest.submitted !== submitted || Object.keys({ ...prior, ...latest.counts })
+        .some(key => prior[key] !== latest.counts[key])) updates.hidden = false;
+    }
+    return latest;
+  };
+@@ 749 3 18 @@
+  const dueIn = el("input", { type: "datetime-local", value: hkMinute(toDate(a.dueAt) || new Date()) });
+  const currentRule = a.released ? "released" : a.reveal || "after_submit";
+  const rules = [["after_submit", "After submission"], ["after_due", "After the deadline"], ["manual", "When I release them"]];
+  if (a.released) rules.unshift(["released", "Keep answers released"]);
+  const revIn = el("select", {}, rules.map(([v, l]) => el("option", { value: v, selected: currentRule === v }, l)));
+  const preview = el("p", { class: "edit-timing", role: "status", hidden: true });
+  function previewTiming() {
+    const due = readDeadline(dueIn.value);
+    const changed = revIn.value !== currentRule || dueIn.value !== dueIn.defaultValue;
+    preview.hidden = !changed;
+    if (!changed) return;
+    preview.textContent = isNaN(due) ? "Set a deadline before saving."
+      : "After saving · " + (revIn.value === "manual" ? "Answers hidden until you release them"
+        : revIn.value === "after_due" && due > Date.now() ? "Answers after " + fmtDate(due)
+        : "Answers available to students who have submitted");
+  }
+  dueIn.addEventListener("input", previewTiming);
+  revIn.addEventListener("change", previewTiming);
+@@ 753 4 12 @@
+  const delBtn = el("button", { class: "btn small danger", type: "button" }, "Delete assignment");
+  const closeEdit = () => {
+    refresh.hidden = false;
+    editBox.hidden = true;
+    syncRelease();
+    editBtn.setAttribute("aria-expanded", "false");
+    editBtn.focus();
+  };
+  const editBox = el("div", { class: "editbox", hidden: true }, [el("h2", {}, "Edit assignment"),
+    el("div", { class: "formgrid assignment-fields" }, [el("label", {}, ["Title", tIn]), el("label", {}, [outsideHKTime ? "Due (HKT)" : "Due", dueIn]), el("label", {}, ["Answers", revIn])]),
+    preview,
+    el("div", { class: "row" }, [saveEdit, el("button", { class: "btn", type: "button", onclick: closeEdit }, "Cancel"), delBtn])]);
+@@ 758 1 1 @@
+    const due = readDeadline(dueIn.value);
+@@ 763 1 9 @@
+      const changes = { editedBy: user.email, editedAt: serverTimestamp() };
+      if (tIn.value.trim() !== a.title) changes.title = tIn.value.trim();
+      if (dueIn.value !== dueIn.defaultValue) changes.dueAt = Timestamp.fromDate(due);
+      if (revIn.value !== currentRule) Object.assign(changes, { reveal: revIn.value, released: false });
+      if (!changes.title && !changes.dueAt && !changes.reveal) return closeEdit();
+      if (!revealState(a) && revealState({ ...a, ...changes }) &&
+          !confirm("These changes will reveal answers and solutions to students who have submitted. Save changes?")) return;
+      await updateDoc(aRef, changes);
+      if (!editBox.isConnected) return;
+@@ 766 1 2 @@
+    } catch (e) { if (editBox.isConnected) toast(errMsg(e), "error"); }
+    finally { saveEdit.disabled = false; }
+@@ 768 2 11 @@
+  const editBtn = el("button", { class: "btn small", type: "button", "aria-expanded": "false", onclick: () => {
+    tIn.value = a.title;
+    dueIn.value = dueIn.defaultValue;
+    revIn.value = currentRule;
+    refresh.hidden = true;
+    editBox.hidden = false;
+    syncRelease();
+    editBtn.setAttribute("aria-expanded", "true");
+    tIn.focus({ preventScroll: true });
+    editBox.scrollIntoView?.({ block: "nearest" });
+  } }, "Edit");
+@@ 771 3 8 @@
+    if (!confirm(`Delete “${a.title}”?\n\nStudents who submitted will be able to see the answers and solutions, even if hidden now. They keep their scores and points. The assignment will disappear from Learn and your dashboard.`)) return;
+    delBtn.disabled = true;
+    try {
+      await deleteDoc(aRef);
+      if (!delBtn.isConnected) return;
+      toast("Assignment deleted. Submitted results are kept.");
+      location.hash = "#/t";
+    } catch (e) { delBtn.disabled = false; if (delBtn.isConnected) toast(errMsg(e), "error"); }
+@@ 775 5 78 @@
+  // Only keep navigation choices on this history entry. Rebuild results from current data.
+  const saved = history.state?.lesson;
+  const route = `#/t/results/${classId}/${assignmentId}`;
+  let lesson = saved?.uid === user.uid && saved.route === route ? saved : { uid: user.uid, route };
+  function remember(change) {
+    if (location.hash !== route) return;
+    lesson = { ...lesson, ...change };
+    history.replaceState({ ...history.state, lesson }, "");
+  }
+  function openRecord(e) {
+    if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.defaultPrevented) return;
+    e.preventDefault();
+    const group = submissions.group();
+    remember({ group });
+    recordFocus.set(user, { route, href: e.currentTarget.hash });
+    location.hash = e.currentTarget.hash;
+    history.replaceState({ fromAssignment: { uid: user.uid, classId, assignmentId, qid: group.qid } }, "");
+  }
+  let discussion;
+  const groups = [];
+  const tabs = el("nav", { class: "result-modes", "aria-label": "View results" });
+  function display(label) {
+    if (tabs.isConnected) remember({ discussion: label === "Class discussion", fromDraft: false });
+    for (const { button, content } of groups) {
+      const active = button.textContent === label;
+      if (!active && !content.hidden) discussion?.cancelDraft();
+      button.setAttribute("aria-pressed", String(active));
+      content.hidden = !active;
+    }
+  }
+  function addMode(label, content) {
+    const button = el("button", { type: "button", onclick: () => display(label) }, label);
+    tabs.append(button);
+    groups.push({ button, content });
+  }
+  if (items.length && submitted) {
+    discussion = lessonPlan({ items, submitted, canDiscuss, restriction, prepare, showQuestion, lesson, remember,
+      showAnalysis: () => display("By question"),
+      showStudents(number, filter, source) {
+        display("By student");
+        submissions.showStudents(number, filter, source, () => {
+          display(filter.option ? "By question" : "Class discussion");
+          if (filter.option) return discussion.optionButton(number, filter.option);
+          // A teacher can remove this question from the private group’s preview.
+          if (source.closest("tr[hidden]")) discussion.panel.querySelector(".lesson-filter input:checked")?.click();
+        });
+      },
+    });
+    addMode("By question", discussion.overview);
+  }
+  addMode("By student", el("div", {}, [submissions.toolbar, submissions.list]));
+  if (discussion) addMode("Class discussion", discussion.panel);
+  addMode("Answer key", qBox);
+  const omitted = qids.length - items.length;
+  const exceptions = el("div", { class: "results-excluded" }, [...excluded.values()]);
+  const group = lesson.group;
+  const feedbackMode = lesson.feedbackMode;
+  display(groups.some(g => g.button.textContent === feedbackMode) ? feedbackMode
+    : group ? "By student" : discussion && lesson.discussion ? "Class discussion" : groups[0].button.textContent);
+  const mounted = showView(el("section", { class: "teacher-results" }, [
+    el("header", { class: "results-heading" }, [
+      el("div", {}, [
+        el("a", { href: "#/t" }, "← Classes"),
+        el("h1", {}, a.title),
+        el("p", { class: "muted" }, `${cls.name} · ${submitted} of ${students.length} submitted`),
+        el("p", { class: "muted" }, a.dueAt ? "Due " + fmtDate(a.dueAt) : "No deadline"),
+      ]),
+      el("div", { class: "row" }, [csv, editBtn]),
+      el("div", { class: "release-row" }, [visible, !revealState(scheduled) ? release : null]),
+    ]),
+    editBox, updates,
+    tabs,
+    omitted ? el("div", { class: "notice" }, omitted > 5 ? el("details", {}, [
+      el("summary", {}, `${omitted} questions outside class discussion`), exceptions,
+    ]) : exceptions) : null,
+    !completeKey ? el("p", { class: "notice" }, "Some answers are unavailable. Those questions have no correct percentage.")
+      : changed.size ? el("p", { class: "notice" }, "Scores and the average are from submission. Question colours and percentages use the current answer key.") : null,
+    ...groups.map(g => g.content),
+@@ 781 0 67 @@
+  if (!mounted) return;
+  cancelResultsTimer();
+  syncRelease();
+  if (a.reveal === "after_due" && !revealState(scheduled)) {
+    const checkDeadline = () => {
+      const delay = +toDate(a.dueAt) - Date.now();
+      if (delay <= 0) return syncRelease();
+      resultsTimer = window.setTimeout(checkDeadline, Math.min(delay + 1, 2147483647));
+    };
+    checkDeadline();
+    window.addEventListener("hashchange", cancelResultsTimer, { once: true });
+  }
+  if (updated) toast(group?.filter === "missing" && !waiting
+    ? "No outstanding submissions. Showing all students." : "Results updated.");
+  if (feedbackMode) {
+    remember({ feedbackMode: null });
+    if (!group) {
+      const number = qids.indexOf(lesson.question) + 1;
+      const target = feedbackMode === "Answer key" ? document.getElementById("q-" + lesson.question)?.querySelector(".fbk-sum a")
+        : feedbackMode === "Class discussion" ? document.getElementById("discussion-" + number)
+        : discussion?.overview.querySelector(".question-analysis h2");
+      (target || tabs.querySelector('[aria-pressed="true"]')).focus();
+      target?.scrollIntoView?.({ block: "center" });
+      return;
+    }
+  }
+  if (lesson.fromDraft && !group) {
+    const target = lesson.discussion ? discussion?.panel.querySelector(".lesson-follow")
+      : discussion?.overview.querySelector(".question-analysis h2");
+    if (target) {
+      target.focus({ preventScroll: true });
+      const analysis = target.closest(".question-analysis");
+      (analysis || target).scrollIntoView?.({ block: analysis ? "start" : "center" });
+    }
+  }
+  if (!group) return;
+  remember({ group: null });
+  // Rebuild the slice from live submissions. If it disappeared, show all.
+  if (group.qid && discussion) {
+    const number = qids.indexOf(group.qid) + 1;
+    if (group.option) {
+      const count = discussion.optionButton(number, group.option);
+      if (!count) {
+        display("By question");
+        recordFocus.delete(user);
+        discussion.overview.querySelector("h2").focus();
+        return;
+      }
+      count.click();
+    } else {
+      discussion.panel.querySelector(`[data-group="${number}-${group.blank ? "blank" : "incorrect"}"]`)?.click();
+    }
+  } else if (group.filter) {
+    [...submissions.filters.children].find(button => button.value === group.filter)?.click();
+  }
+  const last = recordFocus.get(user);
+  const target = last?.route === route && [...table.querySelectorAll("a")].find(a => a.hash === last.href && !a.closest("[hidden]"));
+  recordFocus.delete(user);
+  const column = feedbackMode && head.querySelectorAll(".qcol button")[qids.indexOf(lesson.question)];
+  const focus = column || target || submissions.heading;
+  focus.focus({ preventScroll: true });
+  focus.scrollIntoView?.({ block: "center", inline: "nearest" });
+  // The sticky name column stays visible while comparing later questions.
+  if (!column && !group.qid && group.filter !== "missing") {
+    submissions.list.scrollLeft = group.left || 0;
+    if (updated) submissions.list.scrollTop = group.top || 0;
+  }
+@@ 784 15 0 @@
+@@ 810 34 2 @@
+  box.append(classes.length ? t : el("p", { class: "muted" }, "No classes yet."),
+    el("div", { class: "roster-actions" }, [el("a", { class: "btn small", href: "#/t/class/new" }, "New class"), pasteLink()]));
+@@ 870 1 1 @@
+  const showView = beginView();
+@@ 969 1 1 @@
+  showView(el("section", { class: "narrow" }, [

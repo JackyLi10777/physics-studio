@@ -1,0 +1,21 @@
+@@ 18 2 14 @@
+// Learn needs the same class list for assignments and the form limit.
+// Share only overlapping requests. A later assignment refresh reads again.
+const loadingClasses = new WeakMap();
+export function studentClasses(user) {
+  if (!loadingClasses.has(user)) {
+    const q = query(collection(db, "classes"), where("studentEmails", "array-contains", user.email));
+    loadingClasses.set(user, getDocs(q).then(snap => snap.docs.map(d => ({ id: d.id, ...d.data() })))
+      .finally(() => loadingClasses.delete(user)));
+  }
+  return loadingClasses.get(user);
+}
+
+// A failed lookup says nothing about the student's form. Let the view retry.
+const limits = new WeakMap();
+@@ 22 8 5 @@
+  if (!limits.has(user)) {
+    limits.set(user, studentClasses(user).then(classes => limitForClasses(classes.map(c => c.name)))
+      .catch(e => { limits.delete(user); throw e; }));
+  }
+  return limits.get(user);

@@ -1,0 +1,31 @@
+@@ 6 1 1 @@
+  <meta name="app-version" content="Physics Studio">
+@@ 12 1 1 @@
+  <script>/* theme before first paint (see js/theme.js) */ try { var t = localStorage.getItem("theme") || "auto"; if (t === "dark" || (t === "auto" && matchMedia("(prefers-color-scheme: dark)").matches)) document.documentElement.dataset.theme = "dark"; } catch (e) {}</script>
+@@ 16 1 22 @@
+  <link rel="stylesheet" href="css/momentum.css?v=202612302233">
+  <link rel="stylesheet" href="css/optics.css?v=202612302233">
+  <link rel="stylesheet" href="css/studio.css?v=202612302233">
+  <link rel="stylesheet" href="css/student.css?v=202612302233">
+  <link rel="stylesheet" href="css/quiz.css?v=202612302233">
+  <link rel="stylesheet" href="css/battery.css?v=202612302233">
+  <link rel="stylesheet" href="css/energy.css?v=202612302233">
+  <link rel="stylesheet" href="css/experiments.css?v=202612302233">
+  <link rel="stylesheet" href="css/thermal.css?v=202612302233">
+  <link rel="stylesheet" href="css/periscope.css?v=202612302233">
+  <link rel="stylesheet" href="css/orbit.css?v=202612302233">
+  <link rel="stylesheet" href="css/velocity.css?v=202612302233">
+  <link rel="stylesheet" href="css/classroom.css?v=202612302233">
+  <link rel="stylesheet" href="css/lesson-board.css?v=202612302233">
+  <link rel="stylesheet" href="css/learn.css?v=202612302233">
+  <link rel="stylesheet" href="css/practice-board.css?v=202612302233">
+  <link rel="stylesheet" href="css/teacher-board.css?v=202612302233">
+  <link rel="stylesheet" href="css/tour.css?v=202612302233">
+  <link rel="stylesheet" href="css/question-board.css?v=202612302233">
+  <link rel="stylesheet" href="css/assignments.css?v=202612302233">
+  <link rel="stylesheet" href="css/receipt-board.css?v=202612302233">
+  <script data-mathjax="https://cdnjs.cloudflare.com/ajax/libs/mathjax/3.2.2/es5/tex-mml-chtml.min.js">
+@@ 23 2 1 @@
+  <script defer src="js/vendor/purify.min.js?v=3.5.2"></script>
+@@ 30 1 1 @@
+    <a class="brand" href="#/"><i class="ti ti-atom" aria-hidden="true"></i><span>SYSS Physics</span></a>

@@ -1,0 +1,103 @@
+@@ 2 1 2 @@
+import { isSchoolEmail } from "./config.js?v=202612302233";
+import { doc, getDoc, getDocs, collection, writeBatch, serverTimestamp }
+@@ 9 11 75 @@
+const fields = {
+  class: /^(class|classname|班別|班級)$/,
+  email: /^(school|student)?email(address)?$|^(電郵|電郵地址|學校電郵)$/,
+  number: /^(class)?(number|no)$|^(學號|班號)$/,
+  name: /^(student|english)?name$|^英文姓名$/,
+  cname: /^(cname|chinesename|中文姓名)$/,
+};
+const className = name => name.trim().replace(/\s+/g, " ");
+export const classKey = name => className(name).toLowerCase();
+
+// Excel/Sheets paste uses tabs, including empty cells. Keep these positions
+// until we have read the header. A row without an address must not vanish.
+export function parseRoster(text, { single = false } = {}) {
+  const groups = new Map(), bad = [];
+  let columns, first = true, sourceClass = "";
+  const lines = text.split(/\r\n?|\n/);
+  for (const [index, line] of lines.entries()) {
+    if (!line.trim()) continue;
+    const cells = line.split(line.includes("\t") ? "\t" : /[,;|]/).map(c => c.trim());
+    if (first) {
+      first = false;
+      const names = cells.map(c => c.toLowerCase().replace(/[\s_.-]/g, ""));
+      const header = Object.fromEntries(Object.entries(fields).map(([k, re]) => [k, names.findIndex(n => re.test(n))]));
+      if (header.email >= 0 && !line.includes("@")) {
+        columns = header;
+        continue;
+      }
+    }
+    const problem = reason => bad.push({ line: index + 1, reason });
+    const emails = line.trim().split(/[\s,;|]+/);
+    const bare = single && !columns && emails.length > 1 && emails.every(e => e.includes("@"));
+    const hasClass = columns ? columns.class >= 0 : !bare && (!single || /^[1-6][a-z](?:\s+physics)?$/i.test(cells[0]));
+    const cls = hasClass ? className(cells[columns?.class ?? 0] || "") : "";
+    if (!single && (!cls || cls.includes("@"))) {
+      problem("Enter a class name.");
+      continue;
+    }
+    if (single && cls) {
+      sourceClass ||= cls;
+      if (classKey(cls) !== classKey(sourceClass)) {
+        problem("For several classes, use Paste class lists.");
+        continue;
+      }
+    }
+    const addresses = bare ? emails : cells.filter(c => c.includes("@"));
+    if (!bare && (addresses.length !== 1 || (columns && addresses[0] !== cells[columns.email]))) {
+      problem("Use one school email per row.");
+      continue;
+    }
+    if (addresses.some(e => !/^[^@\s]+@[^@\s]+$/.test(e) || !isSchoolEmail(e))) {
+      problem("Enter a school email.");
+      continue;
+    }
+    const details = (bare ? [] : cells.slice(hasClass ? 1 : 0)).filter(c => c && !c.includes("@"));
+    const num = columns ? cells[columns.number] : details.find(c => /^\d{1,3}$/.test(c));
+    if (num && !/^\d{1,3}$/.test(num)) {
+      problem("Check the class number.");
+      continue;
+    }
+    const name = columns ? cells[columns.name] || "" : details.filter(c => c !== num && !CJK.test(c)).join(" ");
+    const cname = columns ? cells[columns.cname] || "" : details.filter(c => CJK.test(c)).join(" ");
+    const key = single ? "" : classKey(cls);
+    if (!groups.has(key)) groups.set(key, { name: single ? "" : cls, students: new Map() });
+    const { students } = groups.get(key);
+    for (const address of addresses) {
+      const email = address.toLowerCase();
+      const row = { email, no: num ? Number(num) : null, name, cname };
+      const prev = students.get(email);
+      if (prev && (prev.no !== row.no || prev.name !== name || prev.cname !== cname)) {
+        problem("The same email has different student details.");
+      } else students.set(email, row);
+    }
+  }
+  const classes = new Map([...groups.values()].map(g => [g.name, [...g.students.values()]]));
+  return { classes, bad, sourceClass };
+@@ 59 0 5 @@
+export async function listClasses(withRosters = false) {
+  const snap = await getDocs(collection(db, "classes"));
+  const classes = snap.docs.map(d => ({ id: d.id, ...d.data() })).sort((a, b) => a.name.localeCompare(b.name));
+  return withRosters ? attachRosters(classes) : classes;
+}
+@@ 70 7 12 @@
+// A class gives access. Its private names live separately but must change
+// in the same commit, including when an import updates several classes.
+export async function saveClasses(changes, user) {
+  const batch = writeBatch(db);
+  for (const { id, name, merged } of changes) {
+    const ref = id ? doc(db, "classes", id) : doc(collection(db, "classes"));
+    const data = { name, studentEmails: merged.studentEmails, updatedAt: serverTimestamp() };
+    if (id) batch.update(ref, data);
+    else batch.set(ref, { ...data, createdBy: user.email, createdAt: serverTimestamp() });
+    batch.set(doc(db, "classRosters", ref.id), { roster: merged.roster, updatedAt: serverTimestamp() });
+  }
+  await batch.commit();
+@@ 79 2 4 @@
+  const batch = writeBatch(db);
+  batch.delete(doc(db, "classes", classId));
+  batch.delete(doc(db, "classRosters", classId));
+  await batch.commit();

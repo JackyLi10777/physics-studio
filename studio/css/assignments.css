@@ -1,0 +1,82 @@
+/* Work is a list. The whole line opens the same assignment as its action. */
+.work-page { width:min(100%,54rem); margin:1rem auto 4rem; font-variant-numeric:tabular-nums; }
+.work-page header, .work-filters, .open-work, .work-action { display:flex; align-items:center; }
+.work-page header { justify-content:space-between; flex-wrap:wrap; gap:1rem; }
+.work-page header .muted { font-weight:700; }
+.work-page header select { width:auto; max-width:100%; }
+.work-page h1 { margin:0; font-size:clamp(1.7rem,3vw,2.25rem); }
+.work-filters { gap:clamp(.75rem,4vw,2.4rem); border-bottom:1px solid var(--line); margin-top:.85rem; }
+.work-filters a { display:flex; align-items:center; gap:.45em; color:var(--muted); font-weight:800;
+  font-size:1.03rem; text-decoration:none; padding:.82rem .1rem; min-height:46px; position:relative; }
+.work-filters span { font-size:.87em; font-weight:700; }
+.work-filters a[aria-current], .work-filters a:hover { color:var(--accent); }
+.work-filters a[aria-current]::after { content:""; position:absolute; inset:auto 0 -1px; height:4px; background:currentColor; border-radius:.3rem .3rem 0 0; }
+.work-page h2 { margin:1.85rem 0 .25rem; font-size:1.08rem; }
+.work-page ul { list-style:none; padding:0; margin:0; }
+.work-page li { border-bottom:1px solid var(--line); }
+.work-item { display:grid; grid-template-columns:auto minmax(0,1fr) auto auto 6.6rem; align-items:center;
+  gap:1.15rem; padding:1.2rem .4rem; color:var(--fg); text-decoration:none; }
+.work-item:hover, .work-item:focus-visible { background:var(--accent-soft); text-decoration:none; color:var(--fg); }
+.work-item .work-symbol { color:var(--accent); font-size:1.65rem; }
+.work-item .ti-circle-check { color:#08776b; }
+[data-theme=dark] .work-item .ti-circle-check { color:#65e0cb; }
+.work-name { min-width:0; overflow-wrap:anywhere; }
+.work-name strong { font-size:1.16rem; line-height:1.25; font-weight:900; }
+.work-name > span, .work-name small { display:block; margin-top:.2rem; }
+.work-name progress { display:block; width:6rem; max-width:100%; height:.38rem; margin-top:.4rem;
+  border:0; border-radius:1rem; overflow:hidden; background:var(--line); accent-color:var(--accent); }
+.work-name progress::-webkit-progress-bar { background:var(--line); }
+.work-name progress::-webkit-progress-value { background:var(--accent); }
+.work-name progress::-moz-progress-bar { background:var(--accent); }
+.work-name > span, .work-time small, .work-empty { color:var(--muted); }
+.work-name > span { font-weight:600; font-size:.95rem; }
+.work-time { text-align:right; font-weight:700; }
+.work-time > small { display:block; }
+.work-time time small { font-size:inherit; color:inherit; font-weight:600; }
+.work-action { grid-column:5; gap:.18em; justify-content:center; color:var(--accent); font-weight:900; min-height:44px; }
+.work-action.main { background:#105ccc; color:white; border-radius:.8rem; }
+.work-score { font-size:1.1rem; font-weight:900; }
+.work-moved { display:inline-block; margin-top:1rem; padding:.65rem 0; font-weight:800; }
+.work-empty { margin:2rem 0; }
+.open-work { width:fit-content; gap:.4rem; color:var(--fg); text-decoration:none; }
+.open-work i { font-size:.8em; color:var(--accent); }
+.teacher-class .asg-body a.assignment-title { font-weight:850; white-space:normal; overflow-wrap:anywhere; padding:.2rem 0; text-decoration:none; }
+.teacher-class .asg-body a.assignment-title:hover { text-decoration:underline; }
+.teacher-class .submission-count [data-results] { text-decoration:none; font-size:1rem; }
+.teacher-class .submission-count [data-results]:hover { text-decoration:underline; }
+.teacher-class .submission-count [data-results]::after { content:"By student ›"; display:block; font-size:.78rem; font-weight:700; }
+.teacher-class .asg-body td .past-deadline { font-weight:750; }
+@media (max-width:1069px) {
+  .assignment-jump:not([hidden]) { display:flex; align-items:center; text-decoration:none; }
+  .student-home .study-work { width:100%; max-width:none; }
+}
+@media (min-width:1070px) {
+  body[data-view=student] { --work-rail:clamp(224px,18.5vw,268px); }
+  body[data-view=student].signed-in:not(:has(.projector)) { --rail:var(--work-rail); }
+  body[data-view=student] #nav .navlink { gap:.62rem; padding-inline:.6rem; font-size:clamp(1rem,1.2vw,1.16rem); }
+}
+@media (max-width:760px) {
+  .work-page { margin-top:.25rem; }
+  .work-filters { gap:0; justify-content:space-between; margin-top:.4rem; }
+  .work-page header { gap:.2rem .6rem; }
+  .work-page header .muted { font-size:.9rem; }
+  .work-filters a { padding-inline:0; font-size:1rem; }
+  .work-page h2 { margin-top:1.35rem; font-size:1rem; }
+  .work-item { grid-template-columns:minmax(0,1fr) auto; gap:.28rem .75rem; padding:.95rem 0; }
+  .work-item .work-symbol { display:none; }
+  .work-name { grid-area:1/1; }
+  .work-name strong { font-size:1.08rem; }
+  .work-name > span, .work-time { font-size:.9rem; }
+  .work-time { grid-area:2/1; text-align:left; }
+  .work-time > small { display:inline; margin-right:.3em; font-size:inherit; color:inherit; }
+  .work-action { grid-area:1/2/3/3; font-size:.94rem; padding-inline:.6rem; }
+  .work-score { grid-area:1/2; text-align:center; align-self:end; }
+  .work-score + .work-action { grid-area:2/2; margin:-.4rem 0; }
+  .teacher-class .asg-body td .past-deadline { display:block; }
+  #tabbar a[href="#/assignments"] .navbadge { font-size:.7rem; padding:0 .24rem; min-width:1.05rem; color:white; background:#125abf; }
+}
+@media (max-width:360px) {
+  .work-filters a { gap:.24em; font-size:.93rem; }
+  .work-item { column-gap:.4rem; }
+  .work-action { padding-inline:.35rem; }
+}

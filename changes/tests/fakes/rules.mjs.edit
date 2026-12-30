@@ -1,0 +1,5 @@
+@@ 35 1 1 @@
+export function checkWrite(path, data, op = "write") {
+@@ 41 4 2 @@
+      case "attempts": return isTeacher() && op === "delete" && data?.mode === "practice";
+      case "feedback": return isTeacher() && op === "delete";

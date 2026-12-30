@@ -1,0 +1,208 @@
+@@ 1 0 1 @@
+import { paperOptionColumns } from "./paper-layout.js?v=202612302233";
+@@ 211 2 2 @@
+ * HTML -> list of blocks. Paragraphs and list items have an items array containing
+ * { text, b, i, u, sup, sub } | { math } | { br: true }. Images have src, tables have rows.
+@@ 216 0 4 @@
+  return nodeBlocks(doc.body.firstChild, {});
+}
+
+function nodeBlocks(root, initialFormat) {
+@@ 235 1 1 @@
+      else if (tag === "img") { close(); blocks.push({ kind: "img", src: n.getAttribute("src") || "", alt: n.getAttribute("alt") || "" }); }
+@@ 238 5 8 @@
+        if (n.caption) { walk(n.caption, { ...fmt, b: true }); close(); }
+        const rows = [...n.rows].map(row => [...row.cells].map(cell =>
+          nodeBlocks(cell, { ...fmt, b: fmt.b || cell.tagName === "TH" })));
+        if (rows.some(row => row.length)) {
+          const first = [...n.rows[0].cells];
+          const headers = n.tHead?.rows.length || (first.length && first.every(c => c.tagName === "TH") ? 1 : 0);
+          blocks.push({ kind: "table", rows, headers });
+        }
+@@ 255 1 1 @@
+  walk(root, initialFormat);
+@@ 257 1 1 @@
+  return blocks.filter((b) => b.kind === "img" || b.kind === "table" || b.items.some((x) => x.br || x.math || x.omml || (x.text && x.text.trim())));
+@@ 334 0 1 @@
+      if (x.picture) return this.image(x);
+@@ 357 2 1 @@
+  image({ picture: bytes, ext, w: width, h: height, maxWcm, maxHcm, alt }) {
+@@ 360 1 1 @@
+    let w = width * 9525 * 0.6, h = height * 9525 * 0.6;        // crops are ~170 dpi: show at a sensible size
+@@ 364 1 1 @@
+    const name = `image${id}.${ext}`;
+@@ 366 1 1 @@
+    return `<w:r><w:drawing><wp:inline distT="0" distB="0" distL="0" distR="0"><wp:extent cx="${w}" cy="${h}"/><wp:docPr id="${id}" name="Picture ${id}" descr="${esc(alt)}"/>` +
+@@ 372 0 8 @@
+  }
+  dataTable(block) {
+    const rows = block.rows.map(row => row.map(cell => cell.map(b =>
+      b.kind === "table" ? this.dataTable(b) : this.para(b.items || [], { before: 40, after: 40 })
+    ).join("")));
+    // Separate the data grid from any following options table in Word.
+    return this.table(rows, { indent: TW, borders: true, cantSplit: true, headers: block.headers, vcenter: true })
+      + this.para([], { after: 0 });
+@@ 382 1 1 @@
+      rows.map((r, ri) => `<w:tr>${o.cantSplit ? `<w:trPr><w:cantSplit/>${ri < o.headers ? "<w:tblHeader/>" : ""}</w:trPr>` : ""}${r.map((c, ci) => `<w:tc><w:tcPr><w:tcW w:w="${cw[ci]}" w:type="dxa"/>${o.headerEvery && ri % o.headerEvery === 0 ? '<w:shd w:val="clear" w:color="auto" w:fill="EEEEEE"/>' : ""}${o.vcenter ? '<w:vAlign w:val="center"/>' : ""}</w:tcPr>${c || "<w:p/>"}</w:tc>`).join("")}</w:tr>`).join("") +
+@@ 388 1 1 @@
+function gridXml(d, n, fill, online) {
+@@ 390 0 3 @@
+  const label = text => d.para([{ text, size: 18 }], { after: 0, keepNext: text !== "Online" });
+  const widths = Array(per).fill(640);
+  if (online) widths.unshift(940);
+@@ 391 1 2 @@
+    const nums = online ? [label("Paper")] : [], cells = online ? [label("Answer")] : [];
+    const refs = online ? [label("Online")] : null;
+@@ 393 2 3 @@
+      nums.push(k < n ? d.para([{ text: String(k + 1), size: 16 }], { align: "center", after: 0, keepNext: true }) : d.para([], { after: 0 }));
+      cells.push(k < n ? d.para(fill ? [{ text: fill(k), b: true }] : [{ text: " " }], { align: "center", after: 0, before: 60, keepNext: !!online }) : d.para([], { after: 0 }));
+      if (refs) refs.push(d.para([{ text: k < n ? String(online[k] || "—") : "", size: 18 }], { align: "center", after: 0 }));
+@@ 397 0 1 @@
+    if (refs) rows.push(refs);
+@@ 398 1 1 @@
+  return d.table(rows, { borders: true, colWidths: widths, headerEvery: online ? 3 : 2, vcenter: true });
+@@ 401 2 25 @@
+// Options are already cells of a Word table. Keep any embedded HTML table
+// inline here, separating its rows and cells without nesting a full-width grid.
+function optionItems(block) {
+  if (block.kind !== "table") return block.items || [];
+  return block.rows.flatMap((row, i) => (i ? [{ br: true }] : []).concat(
+    row.flatMap((cell, j) => (j ? [{ tab: true }] : []).concat(cell.flatMap(optionItems)))));
+}
+
+// Resolve artwork before serialising runs, including images inside data grids.
+async function paperBlocks(html, id, missing, width = 15) {
+  const blocks = htmlToBlocks(html);
+  async function prepare(block, available) {
+    if (block.kind === "img") {
+      block.items = [await pictureRun(block.src, block.alt, id, missing, Math.min(7.5, available))];
+    } else if (block.kind === "table") {
+      const cellWidth = available / Math.max(...block.rows.map(row => row.length));
+      for (const child of block.rows.flat(2)) await prepare(child, cellWidth);
+    }
+  }
+  for (const block of blocks) await prepare(block, width);
+  return blocks;
+}
+
+async function questionXml(d, q, num, cfg, missing) {
+  const blocks = await paperBlocks(q.textHtml, q.id, missing);
+@@ 405 1 0 @@
+@@ 407 3 2 @@
+      d.add(d.para([{ text: `${num}.`, b: true }, { text: "\t" }, ...(bl.items || [])],
+        { indent: TW, hanging: TW, tabs: [{ pos: TW }], before: 200, keepNext: true, keepLines: true }));
+@@ 411 1 1 @@
+    } else if (bl.kind !== "table") {
+@@ 414 0 1 @@
+    if (bl.kind === "table") d.add(d.dataTable(bl));
+@@ 416 5 7 @@
+  if (cfg.source && q.sourceLabel) {
+    d.add(d.para([{ text: q.sourceLabel, size: 16, i: true }], { align: "right", keepNext: true, keepLines: true, after: 0 }));
+  }
+  for (const f of q.figures || []) {
+    const run = await pictureRun(cfg.figures?.get(f), "Question figure", q.id, missing, 9, 6.5);
+    d.add(d.para([run], { indent: TW, before: 40, after: 40, keepNext: true }));
+  }
+@@ 424 3 1 @@
+    const cols = 1 + Math.max(o.headers?.length || 0, ...keys.map(k => o.rows[k]?.length || 0));
+@@ 428 1 15 @@
+    const values = [o.headers, ...keys.map(k => o.rows[k])].flat().filter(Boolean);
+    const cellWidth = paperOptionColumns(values) === 4 ? Math.min(rest, 2600) : rest;
+    async function cells(values, keepNext) {
+      return Promise.all(values.map(async value => {
+        const content = await paperBlocks(value, q.id, missing, cellWidth / 620);
+        return d.para(content.flatMap(optionItems), { after: 0, keepNext });
+      }));
+    }
+    const head = [d.para([], { after: 0, keepNext: true }), ...await cells(o.headers || [], true)];
+    const body = [];
+    for (const [i, k] of keys.entries()) {
+      const keepNext = i + 1 < keys.length;
+      body.push([d.para([{ text: k, b: true }], { after: 0, keepNext }), ...await cells(o.rows[k] || [], keepNext)]);
+    }
+    d.add(d.table([head, ...body], { indent: TW, colWidths: [w0, ...Array(cols - 1).fill(cellWidth)], cantSplit: true, vcenter: true }));
+@@ 430 4 5 @@
+    const texts = await Promise.all(keys.map(async k => {
+      const parts = await paperBlocks(o[k], q.id, missing, 7.5);
+      return parts.flatMap((b, bi) => (bi ? [{ br: true }] : []).concat(optionItems(b)));
+    }));
+    const cols = paperOptionColumns(keys.map(k => o[k] || ""));
+@@ 437 1 1 @@
+        { tabs: [{ pos: 400 }], indent: 400, hanging: 400, after: 20, keepNext: r + cols < keys.length })));
+@@ 445 1 2 @@
+ *   keys: Map(id -> { answer, solution }), figures: Map(name -> Uint8Array) }.
+ * Return the file and the IDs of any questions missing artwork before download.
+@@ 447 1 2 @@
+export async function buildPaperDocx(cfg) {
+  const missing = new Set();
+@@ 451 1 1 @@
+  d.add(d.para([{ text: "Sing Yin Secondary School · Physics" + (cfg.key || cfg.solutions ? " · Teacher copy" : "") }], { align: "center", after: 40 }));
+@@ 461 1 1 @@
+  for (const [n, q] of qs.entries()) await questionXml(d, q, n + 1, cfg, missing);
+@@ 465 1 2 @@
+    d.add(gridXml(d, qs.length, (k) => keyOf(qs[k]).answer || "—", cfg.online));
+    if (cfg.online?.includes(0)) d.add(d.para([{ text: "Online: — means this question is on the printout only.", size: 18 }]));
+@@ 470 1 1 @@
+    for (const [n, q] of qs.entries()) {
+@@ 472 9 12 @@
+      const reference = !cfg.online ? "" : cfg.online[n] ? " · Online Q" + cfg.online[n] : " · Print only";
+      d.add(d.para([{ text: `${n + 1}. Answer: ${k.answer || "—"}` + reference, b: true }], { before: 200, keepNext: true }));
+      const working = k.solution ? await paperBlocks(k.solution, q.id, missing) : [];
+      if (!working.some(bl => bl.kind === "table" || bl.items.some(item => !item.br && (item.text == null || item.text.trim())))) {
+        d.add(d.para([{ text: "No worked solution yet.", i: true }], { indent: TW }));
+        continue;
+      }
+      for (const bl of working) {
+        if (bl.kind === "table") d.add(d.dataTable(bl));
+        else d.add(d.para(bl.items, { indent: TW }));
+      }
+    }
+@@ 482 1 1 @@
+  return { blob: packDocx(d, cfg.key || cfg.solutions), missing };
+@@ 485 1 30 @@
+// Accept only embedded data or bytes from the teacher's figureData call.
+// Decode in the browser before export: a truncated file can have a valid header.
+async function pictureRun(source, alt, id, missing, maxWcm, maxHcm = 5.5) {
+  let url;
+  try {
+    const bytes = typeof source === "string"
+      ? B64(/^data:image\/(?:png|jpe?g|gif);base64,([\s\S]+)$/i.exec(source)?.[1] || "")
+      : source;
+    const png = pngSize(bytes);
+    const ext = png ? "png" : bytes?.[0] === 0xff && bytes[1] === 0xd8 ? "jpeg"
+      : bytes?.[0] === 0x47 && bytes[1] === 0x49 && bytes[2] === 0x46 ? "gif" : null;
+    if (!ext) throw new Error("Missing or unsupported image");
+    const image = document.createElement("img");
+    if (image.decode) {
+      url = URL.createObjectURL(new Blob([bytes], { type: "image/" + ext }));
+      image.src = url;
+      await image.decode();
+    }
+    const w = image.naturalWidth || png?.w, h = image.naturalHeight || png?.h;
+    if (!w || !h) throw new Error("Invalid image dimensions");
+    return { picture: bytes, ext, w, h, maxWcm, maxHcm, alt };
+  } catch {
+    missing.add(id);
+    return { text: "[Figure unavailable]", i: true };
+  } finally {
+    if (url) URL.revokeObjectURL(url);
+  }
+}
+
+function packDocx(d, teacher) {
+@@ 490 1 7 @@
+    `<w:sectPr><w:footerReference w:type="default" r:id="rIdFooter"/><w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="850" w:right="850" w:bottom="850" w:left="850" w:header="425" w:footer="425" w:gutter="0"/></w:sectPr></w:body></w:document>`;
+  // Page fields follow Word's own pagination, including after the teacher edits the document.
+  const footer = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<w:ftr ${NS}><w:p>` +
+    `<w:pPr><w:jc w:val="center"/></w:pPr>` +
+    `<w:r><w:rPr><w:sz w:val="18"/></w:rPr><w:t xml:space="preserve">SYSS Physics · ${teacher ? "Teacher" : "Student"} copy · </w:t></w:r>` +
+    `<w:fldSimple w:instr="PAGE"/><w:r><w:t xml:space="preserve"> / </w:t></w:r><w:fldSimple w:instr="NUMPAGES"/>` +
+    `</w:p></w:ftr>`;
+@@ 498 0 1 @@
+    `<Relationship Id="rIdFooter" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/footer" Target="footer1.xml"/>` +
+@@ 503 1 1 @@
+    `<Default Extension="png" ContentType="image/png"/><Default Extension="jpeg" ContentType="image/jpeg"/><Default Extension="gif" ContentType="image/gif"/>` +
+@@ 505 0 1 @@
+    `<Override PartName="/word/footer1.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.footer+xml"/>` +
+@@ 510 0 1 @@
+    { name: "word/footer1.xml", data: footer },

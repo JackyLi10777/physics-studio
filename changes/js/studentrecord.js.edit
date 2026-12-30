@@ -1,0 +1,253 @@
+@@ 7 1 1 @@
+import { el, columnModes, beginView, fmtDate, schoolDate, hkDay, toDate, pct, chunk, typeset } from "./ui.js?v=202612302233";
+@@ 9 1 1 @@
+import { attachRoster, studentLabel, sortByRoster } from "./roster.js?v=202612302233";
+@@ 11 3 1 @@
+import { readingForStudents, studentReading } from "./explain.js?v=202612302233";
+@@ 37 9 0 @@
+@@ 53 5 0 @@
+@@ 64 0 17 @@
+// Keep the search and return focus in memory only.
+// The same teacher can return to the row while this tab stays open.
+const listReturn = new WeakMap();
+
+function assignmentProgress(assignments, attempts, now) {
+  const done = new Map();
+  for (const a of attempts) {
+    if (a.assignmentId && !done.has(a.assignmentId)) done.set(a.assignmentId, a);
+  }
+  const submitted = new Map(), overdue = [];
+  for (const a of assignments) {
+    if (done.has(a.id)) submitted.set(a.id, done.get(a.id));
+    else if (a.dueAt && ms(a.dueAt) < now) overdue.push(a);
+  }
+  return { submitted, overdue };
+}
+
+@@ 65 11 23 @@
+  const showView = beginView();
+  const classes = (await getDocs(collection(db, "classes"))).docs.map(d => ({ id: d.id, ...d.data() }))
+    .sort((a, b) => a.name.localeCompare(b.name));
+  if (!classes.length) return showView(el("p", { class: "muted" }, "No classes yet."));
+  const selected = classes.find(c => c.id === classId) || classes[0];
+  const emails = selected.studentEmails || [];
+  const [cls, atts, asg, readings] = await Promise.all([
+    attachRoster(selected, selected.id), attemptsOf(emails), classAssignments(selected.id),
+    readingForStudents(emails, classes).catch(() => null),
+  ]);
+  const by = new Map(emails.map(e => [e, []]));
+  atts.forEach(a => by.get(a.email)?.push(a));
+  const now = Date.now(), today = hkDay(now);
+  const pick = el("select", { "aria-label": "Class" }, classes.map(c => el("option", { value: c.id, selected: c.id === cls.id }, c.name)));
+  pick.addEventListener("change", () => { location.hash = `#/t/students/${pick.value}`; });
+  const page = el("section", { class: "class-progress" }, [
+    el("a", { href: "#/t" }, "← Classes"),
+    el("div", { class: "teacher-heading" }, [el("h1", {}, "Students"), pick]),
+  ]);
+  if (!emails.length) {
+    page.append(el("p", { class: "muted" }, "No students in this class."));
+    return showView(page);
+  }
+@@ 77 5 20 @@
+  const saved = listReturn.get(user);
+  const restore = history.state?.studentList === cls.id && saved?.classId === cls.id ? saved : null;
+  const search = el("input", { type: "search", placeholder: "Name or number", autocomplete: "off",
+    "aria-label": "Find a student by name, class number or email", value: restore?.query || "" });
+  const columns = ["Student", "Sets", "Submitted", "Questions", "Correct", "Explain cards", "Last active"];
+  const head = el("tr", {}, columns.map(h => el("th", { scope: "col" }, h)));
+  const table = el("table", { class: "grid students", "aria-label": cls.name + " students" }, [head]);
+  const modes = columnModes(table, "Student columns", ["Work", "Scores", "Activity"], restore?.mode);
+  const rows = [];
+  const numbers = new Map((cls.roster || []).map(r => [r.email, Number(r.no) || null]));
+  const normal = value => value.normalize("NFKC").toLowerCase().trim();
+  function openRecord(e, email) {
+    if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.defaultPrevented) return;
+    e.preventDefault();
+    listReturn.set(user, { classId: cls.id, email, query: search.value, overdueOnly, mode: table.dataset.mode });
+    history.replaceState({ studentList: cls.id }, "");
+    location.hash = e.currentTarget.hash;
+    history.replaceState({ fromStudents: { uid: user.uid, classId: cls.id } }, "");
+  }
+  for (const email of sortByRoster(cls, emails, e => by.get(e)[0]?.name)) {
+@@ 84 11 23 @@
+    const week = list.filter(a => now - ms(a.submittedAt) < 7 * DAY).length;
+    const { submitted, overdue } = assignmentProgress(asg, list, now);
+    const ex = readings?.get(email);
+    const lastAt = Math.max(list.length ? ms(list[0].submittedAt) : 0, ex?.last || 0);
+    const name = studentLabel(cls, email, list[0]?.name);
+    const label = name.startsWith(cls.name + " ") ? name.slice(cls.name.length + 1) : name;
+    const no = numbers.get(email);
+    const link = el("a", { href: recordHref(cls.id, email), onclick: e => openRecord(e, email) },
+      no && label.startsWith(no + " ") ? [el("span", {}, no + " "), label.slice(String(no).length + 1)] : label);
+    const date = lastAt && new Date(lastAt);
+    const last = !date ? (ex ? "never" : "—") : el("time", { datetime: date.toISOString(), title: fmtDate(date), "aria-label": fmtDate(date) },
+      hkDay(date) === today ? schoolDate(date, { timeStyle: "short" }) : schoolDate(date, { dateStyle: "medium" }));
+    const row = el("tr", { class: list.length || ex?.n ? "" : "missing" }, [
+      el("td", {}, link),
+      el("td", {}, String(list.length)),
+      el("td", {}, [asg.length ? `${submitted.size}/${asg.length}` : "—",
+        overdue.length ? el("small", { class: "late" }, overdue.length + " overdue") : null]),
+      el("td", {}, String(q)), el("td", {}, q ? `${pct(c, q)}%` : "—"),
+      el("td", {}, [String(ex?.n ?? "—"), ex?.week ? el("small", {}, ex.week + " in 7 days") : null]),
+      el("td", {}, [last, el("small", {}, week + (week === 1 ? " set" : " sets") + " in 7 days")]),
+    ]);
+    table.append(row);
+    rows.push({ row, link, email, overdue: overdue.length, text: normal(label + " " + email) });
+@@ 96 6 40 @@
+  const count = rows.filter(r => r.overdue).length;
+  let overdueOnly = !!restore?.overdueOnly;
+  const toggle = el("button", { type: "button", class: "btn", hidden: !count && !overdueOnly,
+    onclick: () => { overdueOnly = !overdueOnly; filter(); } }, `Overdue (${count})`);
+  const status = el("div", { class: "list-count muted", role: "status" });
+  const clear = el("button", { type: "button", class: "linkbtn", onclick: () => {
+    search.value = "";
+    overdueOnly = false;
+    filter();
+    search.focus();
+  } }, "Clear filters");
+  function filter() {
+    const term = normal(search.value);
+    const number = /^\d{1,3}$/.test(term) ? Number(term) : null;
+    const words = term.split(/\s+/);
+    let n = 0;
+    for (const r of rows) {
+      const match = number === null ? words.every(word => r.text.includes(word)) : numbers.get(r.email) === number;
+      r.row.hidden = !match || (overdueOnly && !r.overdue);
+      if (!r.row.hidden) n++;
+    }
+    toggle.setAttribute("aria-pressed", String(overdueOnly));
+    const total = rows.length + (rows.length === 1 ? " student" : " students");
+    status.textContent = n ? (term || overdueOnly ? `${n} of ${total}` : total)
+      : overdueOnly && !count ? "No overdue work." : "No matching students.";
+    if (!n) status.append(" ", clear);
+    table.hidden = !n;
+  }
+  search.addEventListener("input", filter);
+  filter();
+  page.append(el("div", { class: "student-search" }, [search, toggle]), status, modes, table);
+  if (!readings) page.insertBefore(el("p", { class: "muted" }, "Reading progress unavailable. Activity shows sets only."), modes);
+  if (!showView(page)) return;
+  listReturn.delete(user);
+  if (restore) {
+    const found = rows.find(r => r.email === restore.email && !r.row.hidden);
+    const target = found?.link || (table.hidden ? clear : search);
+    target.focus({ preventScroll: true });
+    target.scrollIntoView?.({ block: "center" });
+  }
+@@ 106 1 1 @@
+  const showView = beginView();
+@@ 109 2 2 @@
+  if (!cls) return showView(el("p", { class: "error" }, "Class not found."));
+  const [atts, asg, fbSnap, books, ex] = await Promise.all([
+@@ 114 1 1 @@
+    studentReading(email).catch(() => null),
+@@ 116 2 0 @@
+@@ 146 1 0 @@
+@@ 148 1 1 @@
+  const { submitted: doneAsg, overdue } = assignmentProgress(asg, atts, now);
+@@ 151 0 14 @@
+  function markedQuestion(a, id, i) {
+    const q = qmap.get(id);
+    if (!q) return el("p", { class: "muted" }, `Q${i + 1} is no longer on the platform.`);
+    const k = keys.get(id) || {}, r = a.responses?.[id];
+    const c = renderQuestion(q, { number: i + 1, selected: r, review: {
+      answer: k.answer || null, correct: !!r && r === k.answer, solution: k.solution || "",
+    } });
+    // The same question can appear in several sets on this page.
+    c.removeAttribute("id");
+    const feedback = c.querySelector(":scope > p.fb, :scope > p.muted");
+    if (feedback) feedback.textContent = feedback.textContent.replace(/^Your answer/, "Student's answer");
+    c.querySelector(".solution")?.removeAttribute("open");
+    return c;
+  }
+@@ 152 3 35 @@
+  const source = history.state?.fromAssignment;
+  const fromResults = source?.uid === user.uid && source.classId === classId;
+  const list = history.state?.fromStudents;
+  const fromStudents = list?.uid === user.uid && list.classId === classId;
+  const students = el("a", { href: `#/t/students/${classId}` }, fromStudents ? "← Students" : "All students");
+  function returnToList(e) {
+    if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+    e.preventDefault();
+    history.back();
+  }
+  if (fromStudents) students.addEventListener("click", returnToList);
+  const back = fromResults
+    ? el("a", { href: `#/t/results/${classId}/${source.assignmentId}`, onclick: returnToList }, "← Back to results")
+    : el("a", { href: "#/t" }, fromStudents ? "Classes" : "← Classes");
+  page.append(el("div", { class: "record-nav" }, fromStudents ? [students, back] : [back, students]),
+    el("h1", {}, label), el("p", { class: "muted" }, label.startsWith(cls.name + " ") ? email : `${email} · ${cls.name}`));
+  const assignment = fromResults && asg.find(a => a.id === source.assignmentId);
+  if (assignment) {
+    const a = doneAsg.get(assignment.id);
+    const heading = el("strong", {}, assignment.title);
+    if (!a) page.append(el("p", { class: "record-source" }, [heading, "Not submitted"]));
+    else {
+      const i = source.qid ? a.questionIds.indexOf(source.qid) : -1;
+      const summary = el("summary", {}, [heading, el("span", {}, i < 0 ? `View set · ${a.score}/${a.total}` : `View Q${i + 1}`)]);
+      const entry = el("details", { class: "record-source" }, summary);
+      entry.addEventListener("toggle", () => {
+        if (!entry.open || entry.childElementCount > 1) return;
+        if (i >= 0) entry.append(markedQuestion(a, source.qid, i));
+        else a.questionIds.forEach((id, n) => entry.append(markedQuestion(a, id, n)));
+        typeset(entry);
+      });
+      page.append(entry);
+    }
+  }
+  const lastAt = Math.max(atts.length ? ms(atts[0].submittedAt) : 0, ex?.last || 0);
+@@ 160 3 3 @@
+    card("Explain cards read", ex?.total ? `${ex.n}/${ex.total}` : ex?.n ?? "—",
+      !ex ? "Reading progress unavailable" : ex.n ? `${ex.week} in the last 7 days · last ${fmtDate(ex.last).split(",")[0]}` : ""),
+    card(ex ? "last active" : "last set", lastAt ? fmtDate(lastAt).split(",")[0] : "never", atts.length ? `${atts.filter((a) => now - ms(a.submittedAt) < 7 * DAY).length} sets in the last 7 days` : ""),
+@@ 164 0 6 @@
+  // overdue assignments
+  if (overdue.length) {
+    page.append(el("div", { class: "panel" }, [el("h2", {}, "Not submitted (past due)"),
+      el("ul", {}, overdue.map((a) => el("li", {}, [el("a", { href: `#/t/results/${classId}/${a.id}` }, a.title), el("span", { class: "muted" }, ` · due ${fmtDate(a.dueAt)}`)])))]));
+  }
+
+@@ 166 1 1 @@
+    return showView(page);
+@@ 171 1 1 @@
+    const t = el("table", { class: "grid areas" }, [el("tr", {}, [el("th", {}, title), el("th", {}, "Total"), el("th", {}, "Correct"), el("th", {}, "")])]);
+@@ 175 1 1 @@
+        el("td", { class: "barcell" }, el("span", { class: `bar ${p < 50 ? "low" : p < 75 ? "mid" : "high"}`, style: `width:${p}%` }))]));
+@@ 182 1 1 @@
+    el("p", { class: "muted small" }, "Weakest first, using current answer keys. Chapters appear after 3 questions."),
+@@ 186 0 2 @@
+  // Keep the time and its zone together on narrow screens.
+  const when = ts => el("small", {}, fmtDate(ts).replace(/(\d+:\d+.*)$/, time => time.replaceAll(" ", "\u00a0")));
+@@ 187 1 1 @@
+  const at = el("table", { class: "grid attempts" }, [el("tr", {}, ["Set", "Score", "Details"].map(h => el("th", { scope: "col" }, h)))]);
+@@ 189 2 3 @@
+    const title = a.title || kindOf(a);
+    const view = el("button", { type: "button", class: "linkbtn", "aria-expanded": "false", "aria-label": "View " + title }, "View");
+    const detail = el("tr", { class: "attempt-detail", hidden: true }, el("td", { colspan: 3 }));
+@@ 194 0 2 @@
+      view.setAttribute("aria-expanded", String(!detail.hidden));
+      view.setAttribute("aria-label", view.textContent + " " + title);
+@@ 197 9 1 @@
+      (a.questionIds || []).forEach((id, i) => box.append(markedQuestion(a, id, i)));
+@@ 210 3 7 @@
+    at.append(el("tr", {}, [
+      el("td", {}, [el("strong", {}, title), a.late ? el("span", { class: "late" }, " (late)") : null,
+        title !== kindOf(a) || asgLink.length ? el("small", {}, [kindOf(a), ...asgLink]) : null,
+        when(a.submittedAt)]),
+      el("td", { class: "nowrap" }, [`${a.score}/${a.total}`, el("small", {}, pct(a.score, a.total) + "%")]),
+      el("td", {}, view),
+    ]), detail);
+@@ 223 6 0 @@
+@@ 231 1 1 @@
+    el("p", { class: "muted small" }, "Latest answer incorrect or blank. Corrected questions leave this list.")]);
+@@ 234 1 1 @@
+    const t = el("table", { class: "grid record-wrong" }, [el("tr", {}, ["Question", "Last answer", "Key"].map(h => el("th", { scope: "col" }, h)))]);
+@@ 237 2 6 @@
+      const number = v.a.questionIds.indexOf(id) + 1;
+      t.append(el("tr", {}, [
+        el("td", {}, [el("strong", {}, q && sourceLabel(q) || `${v.a.title || kindOf(v.a)} · Q${number}`),
+          q?.topic && el("small", {}, q.topic), when(v.a.submittedAt)]),
+        el("td", { class: "cell no" }, v.r || "blank"), el("td", {}, key(id)),
+      ]));
+@@ 255 1 1 @@
+  showView(page);

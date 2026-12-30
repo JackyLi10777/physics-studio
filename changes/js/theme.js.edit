@@ -1,0 +1,21 @@
+@@ 3 0 2 @@
+import { el } from "./ui.js?v=202612302233";
+
+@@ 6 1 1 @@
+  try { const t = localStorage.getItem(KEY); return t === "dark" || t === "light" ? t : "auto"; } catch (e) { return "light"; }
+@@ 11 0 2 @@
+  const button = document.querySelector(".theme-btn");
+  if (button) paintThemeButton(button);
+@@ 18 0 13 @@
+function paintThemeButton(button) {
+  const dark = document.documentElement.dataset.theme === "dark";
+  button.replaceChildren(el("i", { class: dark ? "ti ti-sun" : "ti ti-moon", "aria-hidden": "true" }));
+  button.title = dark ? "Switch to light theme" : "Switch to dark theme";
+  button.setAttribute("aria-label", button.title);
+}
+export function themeButton() {
+  const button = el("button", { type: "button", class: "theme-btn",
+    onclick: () => setTheme(document.documentElement.dataset.theme === "dark" ? "light" : "dark") });
+  paintThemeButton(button);
+  return button;
+}

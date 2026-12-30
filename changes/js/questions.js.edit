@@ -1,0 +1,151 @@
+@@ 1 1 2 @@
+import { paperOptionColumns } from "./paper-layout.js?v=202612302233";
+import { db } from "./fb.js?v=202612302233";
+@@ 4 2 2 @@
+import { embeddedFigures, readingContent, wrapReadingTables, figureImg, solutionText } from "./figures.js?v=202612302233";
+import { el, chunk, scrollableTable, optionHeading } from "./ui.js?v=202612302233";
+@@ 8 0 9 @@
+import { topicPicker, inScope } from "./topics.js?v=202612302233";
+// Used by the picker and by the set itself, including after a reload.
+export function missingTopics(scopes, questions) {
+  return (scopes || []).filter(s => !questions.some(q => inScope(q, s)))
+    .map(s => s.chapter ? chapterShort(s.chapter) : s.topic || s.subtopic);
+}
+
+export { mixedSample } from "./topics.js?v=202612302233";
+
+@@ 9 1 1 @@
+let bankReady;
+@@ 36 5 5 @@
+  // A second view may need the same bank before the first read finishes.
+  bankReady ??= getDocs(query(collection(db, "questions"), where("active", "==", true)))
+    .then(snap => { snap.forEach(d => cache.set(d.id, { id: d.id, ...d.data() })); })
+    .catch(error => { bankReady = null; throw error; });
+  await bankReady;
+@@ 72 0 1 @@
+    rememberBooks(books);
+@@ 78 0 2 @@
+rememberBooks(SYLLABUS);
+export const chapterName = id => chapterInfo.get(id)?.en;
+@@ 106 1 1 @@
+export function syllabusFilters(books, onChange = () => {}, saved = {}) {
+@@ 134 0 10 @@
+  const controls = [bookSel, chSel, subSel];
+  if (saved.book) bookSel.value = saved.book;
+  if (saved.chapter) chSel.value = saved.chapter;
+  if (saved.subtopic) subSel.value = saved.subtopic;
+  if (saved.book || saved.chapter || saved.subtopic) fill();
+  controls.forEach((s, i) => s.setAttribute("aria-label", ["Book", "Chapter", "Subtopic"][i]));
+  const mixed = topicPicker(books, controls, () => subSel.value ? { subtopic: subSel.value }
+    : chSel.value ? { chapter: chSel.value } : bookSel.value ? { topic: bookSel.value } : null,
+    () => { fill(); onChange(); });
+  if (saved.scopes?.length) mixed.restore(saved.scopes);
+@@ 135 1 2 @@
+    get scopes() { return mixed.scopes; },
+    picker: mixed.node, reset: mixed.reset, bookSel, chSel, subSel,
+@@ 137 1 1 @@
+    matches: (q) => mixed.matches(q) && (!bookSel.value || q.topic === bookSel.value) &&
+@@ 148 0 1 @@
+  sel.setAttribute("aria-label", "Skill");
+@@ 161 7 32 @@
+/**
+ * Search box matcher: words in the question text, or the question's source. A source search matches token by token
+ * against "2018-19 F4 E2 Q1" (so "Q1" doesn't match Q10–Q19; "F4 E2" gives the whole paper of every year), and also
+ * accepts the question id ("SYSS-2018-19-F4-E2-Q1") or "2018-19 F4 E2 Q.1". Returns null for an empty box.
+ */
+export function searchMatcher(raw) {
+  const text = String(raw || "").trim().toLowerCase();
+  if (!text) return null;
+  const tokens = text.replace(/\bq\.\s*(?=\d)/g, "q").split(/\s+/).filter(Boolean);
+  return (q, plainText) => {
+    const label = sourceLabel(q).toLowerCase().split(/\s+/);
+    if (tokens.every((t) => label.includes(t))) return true;
+    if (String(q.id || "").toLowerCase() === text || (text.startsWith("syss-") && String(q.id || "").toLowerCase().startsWith(text + "-"))) return true;
+    return (plainText ?? (q.textHtml || "").replace(/<[^>]+>/g, " ").toLowerCase()).includes(text);
+  };
+}
+
+// Student history already has the question references. Use the same
+// source as the paper without fetching questions or keys for a list.
+export function questionSource(id) {
+  const q = cache.get(id);
+  if (q?.year && q.form && q.paper && q.questionNumber != null) return q;
+  const match = /^SYSS-(\d{4}-\d\d)-(F\d)-([A-Z0-9-]+)-Q(\d+(?:\.\d+)?)$/.exec(id);
+  if (!match) return null;
+  const [, year, form, paper, questionNumber] = match;
+  return { id, year, form, paper, questionNumber };
+}
+
+// A question may be tagged under more than one chapter. Keep the teacher's
+// order for display. Marks still belong to one question.
+export function subtopicLabel(q) {
+  return [...new Set(q.subtopics || [])].join(" · ");
+@@ 182 0 2 @@
+  const chapter = opts.showChapter && q.chapters?.length === 1 && chapterInfo.get(q.chapters[0]);
+  const shared = review?.answer && q.subtopics?.length > 1 && subtopicLabel(q);
+@@ 184 1 4 @@
+    showSource ? el("span", { class: "qsrc" }, [
+      `${shared || chapter?.en || q.topic} · ${number ? "Source: " : ""}`,
+      el("span", { class: "paper-ref" }, sourceLabel(q)),
+    ]) : null,
+@@ 186 2 5 @@
+  card.append(readingContent(el("div", { class: "qtext", html: q.textHtml || "" }), "Question"));
+  (q.figures || []).forEach((f, i, all) => {
+    const title = (number ? "Question " + number + " · " : "") + "Figure" + (all.length > 1 ? " " + (i + 1) : "");
+    card.append(figureImg(f, title));
+  });
+@@ 201 0 16 @@
+  // A diagram opens independently of the answer, even when answers are locked.
+  // Keep both controls native siblings so Enter on a diagram never picks a row.
+  const key = k => el("span", { class: "optkey" }, k);
+  const choice = (k, text) => el("button", {
+    type: "button", class: state(k), onclick: pick(k), disabled: !onSelect || !!review,
+    "aria-label": text ? undefined : "Option " + k,
+  }, [key(k), text]);
+  function illustrated(row, button, k) {
+    row.classList.add("picture-choice");
+    embeddedFigures(row, "Option " + k + " diagram");
+    if (onSelect && !review) row.addEventListener("click", event => {
+      if (!event.target.closest("button, a, .diagram-error")) button.click();
+    });
+    return row;
+  }
+
+@@ 202 7 14 @@
+    const t = el("table", { class: "opttable", "aria-label": "Answer options" });
+    const header = el("tr", {}, [el("th", {}, "")].concat((q.optionsHtml.headers || []).map(optionHeading)));
+    t.append(embeddedFigures(header, "Column diagram"));
+    const rows = keys.map(k => (q.optionsHtml.rows[k] || []).map(c => el("td", { html: c })));
+    const pictures = rows.some(cells => cells.some(c => c.querySelector("img")));
+    keys.forEach((k, i) => {
+      if (pictures) {
+        const button = choice(k);
+        const tr = el("tr", {}, [el("td", {}, button), ...rows[i]]);
+        t.append(illustrated(tr, button, k));
+      } else {
+        t.append(el("tr", { class: state(k), onclick: pick(k), tabindex: onSelect && !review ? 0 : undefined },
+          [el("td", { class: "optkey" }, k), ...rows[i]]));
+      }
+@@ 210 1 1 @@
+    card.append(scrollableTable(t, header.firstElementChild));
+@@ 214 4 5 @@
+      const text = el("span", { class: "opttext", html: (q.optionsHtml || {})[k] || "" });
+      if (text.querySelector("img")) {
+        const button = choice(k);
+        list.append(illustrated(el("div", {}, [button, text]), button, k));
+      } else list.append(choice(k, text));
+@@ 229 5 2 @@
+    const body = solutionText(review.solution);
+    if (body) card.append(el("details", { class: "solution", open: true }, [el("summary", {}, "Solution"), body]));
+@@ 252 2 7 @@
+    const headers = (q.optionsHtml.headers || []).map(optionHeading);
+    t.append(el("thead", {}, el("tr", {}, [el("td"), ...headers])));
+    const rows = keys.map(k => el("tr", {}, [
+      el("th", { class: "pq-key", scope: "row" }, k),
+      ...((q.optionsHtml.rows || {})[k] || []).map(c => el("td", { html: c })),
+    ]));
+    t.append(el("tbody", {}, rows));
+@@ 257 4 1 @@
+    const cols = paperOptionColumns(texts);
+@@ 264 0 1 @@
+  wrapReadingTables(box, "Question " + number);

@@ -1,0 +1,483 @@
+@@ 4 0 5 @@
+import { practiceDrafts } from "./drafts.js?v=202612302233";
+import { refreshPoints } from "./leaderboard.js?v=202612302233";
+import { readingContent } from "./figures.js?v=202612302233";
+import { chapterSimulations } from "./physim.js?v=202612302233";
+import { chapterExperiments } from "./inquiry.js?v=202612302233";
+@@ 7 1 1 @@
+import { el, columnModes, schoolDate, typeset, beginView, toast, errMsg, fmtDate, chunk, hkDay as todayStr } from "./ui.js?v=202612302233";
+@@ 9 1 1 @@
+import { chapterLimit, limitForClasses, limitBooks, limitText } from "./forms.js?v=202612302233";
+@@ 24 2 1 @@
+  const times = cards.map(c => Date.parse(progress?.read?.[c.id])).filter(Number.isFinite);
+@@ 27 1 1 @@
+  return { n: times.length, week: times.filter((t) => t >= weekAgo).length, last: times.length ? Math.max(...times) : null, total: cards.length };
+@@ 33 0 3 @@
+  return limitedBundle(b, limit);
+}
+function limitedBundle(b, limit) {
+@@ 84 4 1 @@
+export { todayStr };
+@@ 120 1 1 @@
+    if (!c) box.append(el("p", {}, "No unread cards in your chosen chapters."), el("a", { href: "#/explain" }, "Browse cards"));
+@@ 125 1 2 @@
+        el("a", { class: "btn primary", href: `#/explain/${c.id}`,
+          onclick: () => { const shelf = shelves.get(user); if (shelf) delete shelf.returnTo; } }, p.read[c.id] ? "Read again ✓" : "Read today's card"),
+@@ 129 1 3 @@
+  } catch {
+    box.append(el("p", {}, "Could not load today's card."), el("a", { href: "#/explain" }, "Try the library"));
+  }
+@@ 134 0 38 @@
+// Keep the place only during this sign-in. Searches never enter URLs or reading records.
+const shelves = new WeakMap();
+const libraryState = saved => ({ query: "", unread: false, ...saved });
+
+// A practice page may reload after submission. Keep the library position with
+// this history entry, without storing any reading material or changing progress.
+export function readingLink(user) {
+  const from = history.state?.reading;
+  if (!from || from.uid !== user.uid || !/^[\w-]+$/.test(from.id)) return;
+  // Draft origins keep the card ID only. A fresh tab has no search filters.
+  if (!shelves.has(user)) shelves.set(user, libraryState(from.shelf));
+  shelves.get(user).fromPractice = from.id;
+  return "#/explain/" + from.id;
+}
+function retryReading(message, retry) {
+  return el("div", {}, [el("p", { role: "status" }, message),
+    el("button", { class: "btn", type: "button", onclick: retry }, "Try again")]);
+}
+
+// A card opened from the library follows that exact order across chapters.
+// Keep the current card as an anchor if the reader just marked it as read.
+function readingList({ cards, groups }, chosen, p, shelf, currentId) {
+  const words = shelf.query.toLowerCase().trim().split(/\s+/).filter(Boolean);
+  const matches = new Map();
+  for (const c of cards) {
+    const key = keyOf(c);
+    if (!chosen.has(key) || (shelf.unread && p.read[c.id] && c.id !== currentId)) continue;
+    if (words.length) {
+      const text = [c.topic, chLabel(c), label(c), c.pattern, plain(c.questionHtml)].join(" ").toLowerCase();
+      if (!words.every(word => text.includes(word))) continue;
+    }
+    if (!matches.has(key)) matches.set(key, []);
+    matches.get(key).push(c);
+  }
+  return groups.flatMap(g => g.items.filter(it => matches.has(it.key))
+    .map(it => ({ title: it.label, found: matches.get(it.key) })));
+}
+
+@@ 135 2 4 @@
+  const showView = beginView();
+  let bundle, p;
+  try { [bundle, p] = await Promise.all([cardsFor(user), loadProgress(user)]); }
+  catch { return showView(retryReading("Could not load your library.", () => explainLibrary(user))); }
+@@ 138 6 11 @@
+  if (!cards.length) return showView(retryReading("No Explain cards are available for your chapters yet.", () => {
+    bundleCache = null;
+    explainLibrary(user);
+  }));
+  const shelf = shelves.get(user) || libraryState();
+  delete shelf.fromPractice;
+  shelves.set(user, shelf);
+  const page = el("section", { class: "explain-library" });
+  let today = await todayCard(user, bundle, p);
+  const daily = el("div", { class: "today" });
+  page.append(el("h1", {}, "Explain it! · Paper 1B"), daily);
+@@ 145 4 0 @@
+@@ 152 3 15 @@
+  let chosen = new Set(chosenKeys(groups, p));
+  const summary = el("summary");
+  const chooser = el("fieldset");
+  const listBox = el("div", { class: "explain-list" });
+  const count = el("span", { class: "muted", role: "status" });
+  const search = el("input", { type: "search", value: shelf.query, placeholder: "Search by topic, year or question",
+    "aria-label": "Search by topic, year or question", oninput: () => { shelf.query = search.value; drawList(); } });
+  const unread = el("input", { type: "checkbox", checked: shelf.unread,
+    onchange: () => { shelf.unread = unread.checked; drawList(); } });
+  const clear = el("button", { type: "button", class: "linkbtn", onclick: () => {
+    search.value = shelf.query = "";
+    unread.checked = shelf.unread = false;
+    drawList();
+    search.focus();
+  } }, "Clear filters");
+@@ 157 3 15 @@
+    const focus = [...chooser.querySelectorAll("input, button")].indexOf(document.activeElement);
+    chooser.disabled = true;
+    const next = { ...p, topics: keys.filter(k => chosen.has(k)) };
+    const { card } = pickToday(bundle, next);
+    next.today = card ? { date: todayStr(), cardId: card.id } : null;
+    try {
+      await saveProgress(user, next);
+      p = next;
+      today = card;
+    } catch {
+      chosen = new Set(chosenKeys(groups, p));
+      if (page.isConnected) toast("Chapters not saved. Please try again.", "error");
+    }
+    chooser.disabled = false;
+    drawPreferences();
+@@ 161 0 1 @@
+    if (page.isConnected) chooser.querySelectorAll("input, button")[focus]?.focus({ preventScroll: true });
+@@ 184 0 8 @@
+  function drawPreferences() {
+    daily.replaceChildren(...(today ? [
+      el("div", {}, [el("strong", {}, "Today · " + label(today)), el("div", {}, chLabel(today))]),
+      el("a", { class: "btn primary", href: `#/explain/${today.id}` }, p.read[today.id] ? "Read again ✓" : "Read now"),
+    ] : ["No unread cards in your chosen chapters."]));
+    summary.textContent = `Choose chapters · ${chosen.size} of ${keys.length}`;
+    drawChooser();
+  }
+@@ 185 1 2 @@
+    const searching = shelf.query.trim();
+    clear.hidden = !searching && !shelf.unread;
+@@ 187 7 12 @@
+    let total = 0;
+    for (const { title, found } of readingList(bundle, chosen, p, shelf)) {
+      const box = el("section", {}, [el("h2", {}, title)]);
+      for (const c of found) {
+        const index = total++;
+        box.append(el("a", { class: `cardrow ${p.read[c.id] ? "done" : ""}`, href: `#/explain/${c.id}`,
+          onclick: () => { shelf.returnTo = { index, id: c.id }; } }, [
+          el("span", { class: "ref" }, [label(c), p.read[c.id] ? el("span", { class: "tick", "aria-label": "Read" }, " ✓") : null]),
+          el("span", { class: "snip" }, snip(c.questionHtml, 110)),
+          el("span", { class: "muted" }, `${c.pattern} · ${c.marks}\u00a0mark${c.marks === 1 ? "" : "s"}`),
+        ]));
+      }
+@@ 196 0 2 @@
+    count.textContent = total ? `${total} card${total === 1 ? "" : "s"}`
+      : searching ? "No matches in your chosen chapters." : "No unread cards in your chosen chapters.";
+@@ 198 1 4 @@
+  page.append(el("details", {}, [summary, el("p", { class: "muted" }, "Choose the chapters for today's card and your library."), chooser]),
+    el("div", { class: "explain-search" }, [search, el("label", {}, [unread, "Unread only"])]),
+    el("div", { class: "explain-count" }, [count, clear]), listBox);
+  drawPreferences();
+@@ 200 1 142 @@
+  if (showView(page) && shelf.returnTo) {
+    const { id, index } = shelf.returnTo;
+    delete shelf.returnTo;
+    const rows = [...listBox.querySelectorAll(".cardrow")];
+    // A newly read card drops out of an unread-only view. Continue at its neighbour.
+    const row = rows.find(r => r.getAttribute("href") === `#/explain/${id}`) || rows[Math.min(index, rows.length - 1)];
+    (row || search).focus({ preventScroll: true });
+    row?.scrollIntoView?.({ block: "center" });
+  }
+}
+
+const section = (title, htmlStr, cls = "") => htmlStr ? el("section", { class: `xsec ${cls}` },
+  [title && el("h2", {}, title), readingContent(el("div", { html: htmlStr }), title || "Question")]) : null;
+
+function explanation(c) {
+  return [
+    section("Marking-scheme answer", c.answerHtml, "ans"),
+    section("Points to note", c.notesHtml),
+    section("Examiners' comments (HKEAA)", c.examinerHtml, "exam"),
+  ];
+}
+
+// Only a reader opening a section should move the page. Restored answers
+// and the calculations inside an experiment have their own scroll position.
+export function revealReading(event) {
+  const panel = event.target.closest("summary")?.parentElement;
+  if (!panel?.matches(".related-reading, .x-answer, .solution, .chapter-sims") ||
+      panel.open || panel.closest("dialog")) return;
+  // Related examples are filled by their own toggle handler first.
+  panel.addEventListener("toggle", () => {
+    if (panel.open && panel.isConnected) panel.scrollIntoView?.({ block: "nearest" });
+  }, { once: true });
+}
+
+function answerDisclosure(children, open) {
+  const toggle = el("summary");
+  const solution = el("details", { class: "x-answer", open }, [toggle, ...children]);
+  const labelAnswer = () => { toggle.textContent = solution.open ? "Hide answer" : "Show answer"; };
+  solution.addEventListener("toggle", labelAnswer);
+  labelAnswer();
+  return solution;
+}
+
+// A chapter match is extra reading, never a substitute for the question’s key.
+// Reuse the same form filter and render only the chosen card, without marking it read.
+export function readingForAnswers(user, receipt) {
+  let available;
+  const waiting = new Set();
+  // One retry restores the whole set. A guided question has its own visible action.
+  function retry(event) {
+    const trigger = event.currentTarget;
+    available = cardsFor(user);
+    for (const load of waiting) load(trigger);
+    waiting.clear();
+  }
+  const retryButton = () => el("button", { type: "button", class: "btn small reading-retry", onclick: retry });
+  const shared = receipt && retryButton();
+  return (question, { number, back, resume }) => {
+    if (!user || !question.chapters?.length) return null;
+    const extra = el("div", { class: "chapter-resources" });
+    let button = shared;
+    function load(trigger) {
+      if (trigger) {
+        button.disabled = true;
+        button.textContent = "Loading…";
+      }
+      chapterLimit(user).then(limit => {
+        if (!extra.isConnected || extra.querySelector(".chapter-sims")) return;
+        const ids = question.chapters.map(String).filter(id => !limit || limit.chapters.has(id));
+        const sims = chapterSimulations(ids);
+        if (sims) {
+          sims.open = !!resume?.simulations;
+          extra.append(sims);
+        }
+      }).catch(() => { /* cardsFor checks the same limit and offers a retry. */ });
+      available.then(({ cards }) => {
+        if (!extra.isConnected) return;
+        const box = relatedReading(cards, question, number, back, resume);
+        if (box) extra.prepend(box);
+        if (button?.isConnected) {
+          button.remove();
+          if (button !== trigger) return;
+          if (receipt) toast("Related reading updated.");
+          else if (box && !extra.closest("[hidden]")) box.querySelector("summary").focus({ preventScroll: true });
+          else if (!box) toast("No related reading for this chapter.");
+        }
+      }, () => {
+        if (!extra.isConnected) return;
+        waiting.add(load);
+        button ??= retryButton();
+        button.disabled = false;
+        button.textContent = "Reading didn’t load · Retry";
+        if (!button.isConnected) (receipt || extra).append(button);
+      });
+    }
+    available ??= cardsFor(user);
+    load();
+    return extra;
+  };
+}
+
+function relatedReading(cards, question, number, back, resume) {
+  const chapters = new Set(question.chapters.map(String));
+  const matches = cards.filter(c => c.chapter && chapters.has(String(c.chapter)) && c.questionHtml);
+  if (!matches.length) return;
+  const box = el("details", { class: "related-reading" });
+  const body = el("div");
+  const pick = matches.length > 1 && el("select", { "aria-label": "Related question" },
+    matches.map((c, i) => el("option", { value: c.id, selected: c.id === resume?.readingId },
+      `${i + 1} of ${matches.length} · ${label(c)}`)));
+  const next = pick && el("button", { type: "button", class: "linkbtn", onclick: () => {
+    pick.selectedIndex++;
+    show();
+    pick.focus({ preventScroll: true });
+    box.scrollIntoView?.({ block: "start" });
+  } }, "Next example →");
+  const close = el("button", { type: "button", class: "linkbtn", onclick: () => {
+    box.open = false;
+    back();
+  } }, "← Back to Q" + number);
+  function show() {
+    const c = matches[pick ? pick.selectedIndex : 0];
+    const source = [chLabel(c), pick ? c.pattern !== c.chapterEn && c.pattern : label(c)].filter(Boolean);
+    if (next) next.hidden = pick.selectedIndex === matches.length - 1;
+    window.MathJax?.typesetClear?.([body]);
+    const parts = explanation(c).filter(Boolean);
+    // Returning from a follow-up may restore just the example the student had open.
+    const reveal = !body.childElementCount && resume?.readingId === c.id && resume.readingAnswer;
+    box.dataset.readingId = c.id;
+    body.replaceChildren(...[el("small", {}, source.join(" · ")),
+      section("Context", c.context), section("Question", c.questionHtml, "q"),
+      parts.length && answerDisclosure(parts, reveal)].filter(Boolean));
+    typeset(body);
+  }
+  if (pick) pick.addEventListener("change", show);
+  box.append(el("summary", {}, matches.length === 1 && matches[0].pattern
+    ? "Related reading · " + matches[0].pattern : "Related reading"));
+  if (pick) box.append(pick);
+  box.append(body, el("div", { class: "reading-links" }, [close, next]));
+  box.addEventListener("toggle", () => { if (box.open && !body.childElementCount) show(); });
+  box.open = !!resume?.reading;
+  return box;
+@@ 205 2 5 @@
+  const showView = beginView();
+  let bundle, p;
+  try { [bundle, p] = await Promise.all([cardsFor(user), loadProgress(user)]); }
+  catch { return showView(retryReading("Could not load this card.", () => explainCard(user, id))); }
+  const { cards } = bundle;
+@@ 208 1 1 @@
+  if (!c) return showView(el("p", {}, ["This card is unavailable. ", el("a", { href: "#/explain" }, "Browse cards")]));
+@@ 211 1 12 @@
+  const shelf = shelves.get(user);
+  const returning = shelf?.fromPractice === c.id;
+  if (shelf) delete shelf.fromPractice;
+  const sequence = shelf?.returnTo
+    ? readingList(bundle, new Set(chosenKeys(bundle.groups, p)), p, shelf, c.id).flatMap(group => group.found) : [];
+  const index = sequence.findIndex(x => x.id === c.id);
+  const filtered = index >= 0 && (shelf.unread || shelf.query.trim());
+  if (index >= 0 || returning) shelf.returnTo = { id, index };
+  const back = filtered ? "Back to results" : "All cards";
+  const next = index >= 0 ? sequence[index + 1] : nextUnread;
+  const direction = index < 0 || shelf.unread ? "Next unread" : filtered ? "Next result" : "Next card";
+  const progress = el("span", { role: "status" });
+@@ 214 1 24 @@
+  const drawBtn = () => {
+    btn.textContent = p.read[c.id] ? "Read · Undo" : "Mark as read";
+    btn.className = p.read[c.id] ? "btn done" : "btn primary";
+    btn.setAttribute("aria-pressed", String(!!p.read[c.id]));
+    progress.textContent = filtered ? `Result ${index + 1} of ${sequence.length}`
+      : `${sameTopic.filter(x => p.read[x.id]).length} of ${sameTopic.length} read in this ${c.chapter ? "chapter" : "topic"}`;
+  };
+  const retry = el("button", { type: "button", class: "btn", hidden: true }, "Check points");
+  async function checkPoints() {
+    btn.disabled = retry.disabled = true;
+    try {
+      const r = await api.explainRead({ cardId: c.id });
+      if (r.points || r.reason === "already-today") refreshPoints(user);
+      const bonus = r.checkinBonus ? ` and a +${r.checkinBonus} check-in bonus` : "";
+      toast(r.points ? `Marked as read. +${r.points} leaderboard points${bonus}!`
+        : r.reason === "already-today" ? "Today's reading points are already recorded." : "Marked as read.");
+      retry.hidden = true;
+    } catch {
+      retry.hidden = false;
+      toast("Reading saved. Could not confirm points.", "error");
+    }
+    btn.disabled = retry.disabled = false;
+  }
+  retry.addEventListener("click", checkPoints);
+@@ 217 2 3 @@
+    btn.disabled = retry.disabled = true;
+    const previous = p.read[c.id];
+    if (previous) delete p.read[c.id]; else p.read[c.id] = new Date().toISOString();
+@@ 220 1 3 @@
+      await saveProgress(user, p);
+      drawBtn();
+      retry.hidden = true;
+@@ 222 8 2 @@
+        if (p.today?.cardId === c.id) await checkPoints();
+        else toast("Marked as read.");
+@@ 231 0 3 @@
+    } catch (e) {
+      if (previous) p.read[c.id] = previous; else delete p.read[c.id];
+      toast(errMsg(e), "error");
+@@ 232 2 1 @@
+    btn.disabled = retry.disabled = false;
+@@ 236 5 40 @@
+  const issue = el("p", { class: "muted", role: "status", hidden: true });
+  const draft = c.chapter && practiceDrafts(user.uid).find(d => d.readingId === c.id);
+  const resume = draft ? el("a", { class: "btn x-resume", href: "#/practice/" + draft.id },
+    draft.total > 1 && draft.position ? "Resume practice · Q" + draft.position : "Resume practice") : null;
+  const practise = c.chapter ? el("button", { class: (draft ? "linkbtn" : "btn") + " x-practice", type: "button" },
+    draft ? "New set" : "Practise this chapter") : null;
+  practise?.addEventListener("click", async () => {
+    const text = practise.textContent;
+    practise.disabled = true;
+    practise.textContent = "Preparing…";
+    issue.hidden = true;
+    try {
+      const { startSet } = await import("./student.js?v=202612302233");
+      if (!practise.isConnected) return;
+      await startSet("practice", { chapter: String(c.chapter), count: 3 }, () => practise.isConnected,
+        { reading: { uid: user.uid, id: c.id, shelf: shelf || libraryState() } });
+    } catch (e) {
+      issue.textContent = /not-found$/.test(e?.code)
+        ? "No practice questions are available for this chapter right now." : errMsg(e);
+      issue.hidden = false;
+    } finally {
+      practise.disabled = false;
+      practise.textContent = text;
+    }
+  });
+
+  const source = /^\d{4}/.test(c.year) ? `DSE ${c.year} Paper 1B ${c.qref}` : label(c);
+  const chapter = c.chapter ? `Book ${c.book} ${c.topic} › ${chLabel(c)}` : c.topic;
+  const pattern = c.pattern && c.pattern !== c.chapterEn ? " · " + c.pattern : "";
+  const solution = answerDisclosure([
+    ...explanation(c), ...chapterExperiments(user, c), c.chapter && chapterSimulations([String(c.chapter)]),
+    el("div", { class: "row" }, [btn, retry, resume, practise]), issue,
+  ], returning || !!p.read[c.id]);
+  showView(el("article", { class: "xcard", onclick: revealReading }, [
+    el("nav", { class: "x-links", "aria-label": "Explain" }, [
+      el("a", { href: "#/explain" }, "← " + back), progress,
+    ]),
+    el("p", { class: "x-chapter" }, chapter),
+    el("h1", {}, source),
+    el("p", { class: "muted" }, `${c.marks} mark${c.marks > 1 ? "s" : ""}${pattern}`),
+@@ 242 7 4 @@
+    section(c.context ? "Question" : "", c.questionHtml, "q"),
+    solution,
+    next ? el("a", { class: "x-next", href: `#/explain/${next.id}` }, `${direction} · ${label(next)} →`)
+      : el("a", { class: "x-next", href: "#/explain" }, "← " + back),
+@@ 253 0 39 @@
+/** explainProgress docs by email (each student keeps one; teachers may read all). */
+async function explainOf(emails) {
+  const out = new Map();
+  for (const part of chunk([...new Set(emails)], 30)) {
+    const snap = await getDocs(query(collection(db, "explainProgress"), where("email", "in", part)));
+    snap.forEach((d) => out.set(d.data().email, d.data()));
+  }
+  return out;
+}
+
+// One record can use the student's normal lookup, including any other class memberships.
+export async function studentReading(email) {
+  const [bundle, progress] = await Promise.all([cardsFor({ email }), explainOf([email])]);
+  return readStats(progress.get(email), bundle.cards);
+}
+
+// Class views already have the memberships, so share one bundle per form.
+export async function readingForStudents(emails, classes) {
+  const [bundle, progress] = await Promise.all([getCards(), explainOf(emails)]);
+  const limits = new Map(), byForm = new Map(), readings = new Map();
+  for (const cls of classes) {
+    const limit = limitForClasses([cls.name]);
+    if (!limit) continue;
+    for (const email of cls.studentEmails || []) if (!limits.has(email)) limits.set(email, limit);
+  }
+  for (const email of new Set(emails)) {
+    const limit = limits.get(email);
+    if (!byForm.has(limit?.form)) byForm.set(limit?.form, limitedBundle(bundle, limit));
+    const { cards, groups } = byForm.get(limit?.form);
+    const entry = progress.get(email);
+    const chosen = chosenKeys(groups, entry || {});
+    const items = groups.flatMap(g => g.items);
+    const chapters = !cards.length ? "—" : chosen.length === items.length ? "all"
+      : items.filter(i => chosen.includes(i.key)).map(i => i.short).join(", ");
+    readings.set(email, { ...readStats(entry, cards), name: entry?.name, chapters });
+  }
+  return readings;
+}
+
+@@ 254 9 10 @@
+  const showView = beginView();
+  const snap = await getDocs(collection(db, "classes"));
+  const classes = snap.docs.map(d => ({ id: d.id, ...d.data() })).sort((a, b) => a.name.localeCompare(b.name));
+  const [rosters, readings] = await Promise.all([
+    attachRosters(classes), readingForStudents(classes.flatMap(c => c.studentEmails || []), classes),
+  ]);
+  const page = el("section", { class: "class-progress reading-progress" }, [
+    el("a", { href: "#/t" }, "← Classes"), el("h1", {}, "Explain cards — reading progress"),
+  ]);
+  for (const c of rosters) {
+@@ 264 4 7 @@
+    const totals = new Set(emails.map(e => readings.get(e).total));
+    const total = readings.get(emails[0])?.total;
+    const caption = totals.size === 1 ? el("small", { class: "muted" }, total === 1 ? "1 card available" : total + " cards available") : null;
+    page.append(el("h2", {}, [c.name, caption]));
+    if (!emails.length || (totals.size === 1 && !total)) {
+      page.append(el("p", { class: "muted" }, !emails.length ? "No students." : "No Explain cards for this class yet."));
+      continue;
+@@ 269 8 13 @@
+    const columns = ["Student", "Cards read", "Last 7 days", "Last read", "Chapters chosen"];
+    const table = el("table", { class: "grid reading", "aria-label": c.name + " reading progress" },
+      el("tr", {}, columns.map(h => el("th", { scope: "col" }, h))));
+    for (const email of sortByRoster(c, emails, e => readings.get(e).name)) {
+      const { name, n, week, last, chapters, total } = readings.get(email);
+      const label = studentLabel(c, email, name);
+      const date = last && new Date(last);
+      table.append(el("tr", {}, [
+        el("td", {}, label.startsWith(c.name + " ") ? label.slice(c.name.length + 1) : label),
+        el("td", {}, totals.size > 1 ? (total ? n + "/" + total : "—") : String(n)),
+        el("td", {}, total ? String(week) : "—"),
+        el("td", {}, date ? el("time", { datetime: date.toISOString(), title: fmtDate(date) }, schoolDate(date, { dateStyle: "medium" })) : "—"),
+        el("td", { class: "muted" }, chapters),
+@@ 278 2 2 @@
+    }
+    page.append(columnModes(table, c.name + " reading columns", ["Totals", "Reading details"]), table);
+@@ 282 1 1 @@
+  showView(page);

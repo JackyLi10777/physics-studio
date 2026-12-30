@@ -1,0 +1,8 @@
+@@ 41 3 2 @@
+  #nav .dd, #nav .dd-menu { display:contents; }
+  #nav .dd > .navlink { display:none; }
+@@ 45 0 1 @@
+  body.signed-in #toast { bottom:calc(4.6rem + env(safe-area-inset-bottom)); }
+@@ 118 1 2 @@
+#toast { position:fixed; left:50%; bottom:1.2rem; transform:translateX(-50%); background:#1d2433; color:#fff; padding:.6rem 1rem; border-radius:8px; opacity:0; pointer-events:none; transition:opacity .2s; z-index:24; width:max-content; max-width:90vw; overflow-wrap:anywhere; }
+@media (prefers-reduced-motion: reduce) { #toast { transition:none; } }
