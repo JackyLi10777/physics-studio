@@ -14,10 +14,10 @@ function subjectIcon(title, lab = "") {
   }
   function ball(cx, cy, r, fill) {
     disc(cx, cy, r, fill);
-    path("M" + (cx - r / 2) + " " + (cy - r / 3) + "q1 -2 3 -2", "none", "white");
+    path("M" + (cx - r / 2) + " " + (cy - r / 3) + "q1 -2 3 -2", "none", "var(--glint,white)");
   }
   function star(x, y, r) {
-    path(`M${x} ${y - r}q0 ${r} ${r} ${r}q-${r} 0 -${r} ${r}q0 -${r} -${r} -${r}q${r} 0 ${r} -${r}Z`, gold, rim);
+    path(`M${x} ${y - r}q0 ${r} ${r} ${r}q-${r} 0 -${r} ${r}q0 -${r} -${r} -${r}q${r} 0 ${r} -${r}Z`, gold, `var(--star,${rim})`);
   }
   const heat = "var(--heat,#e45020)";
   // Match specific concepts before broad names such as motion, energy and light.
@@ -30,7 +30,7 @@ function subjectIcon(title, lab = "") {
   } else if (lab === "launch") {
     path("M12 11V36M27 9Q41 9 55 36", "none", blue, "2 4");
     path("M4 39H60");
-    disc(12, 9, 5, "var(--bg)", heat);
+    disc(12, 9, 5, "var(--bg,transparent)", heat);
     ball(27, 9, 6, blue);
   } else if (lab === "periscope") {
     path("M20 4H40V24H45M44 38H24V18H19", "none", blue);
@@ -51,14 +51,14 @@ function subjectIcon(title, lab = "") {
     path("M14 21H24M36 21H46M41 16V26");
   } else if (/heat capacity/i.test(title)) {
     path("M18 6V29Q18 34 23 34H41Q46 34 46 29V6M15 6H49");
-    path("M19 19Q25 15 32 19T45 19V29Q45 33 41 33H23Q19 33 19 29Z", aqua, blue);
+    path("M19 19Q25 15 32 19T45 19V29Q45 33 41 33H23Q19 33 19 29Z", `var(--water,${aqua})`, blue);
     path("M23 37H41M29 30V8Q29 3 32 3Q35 3 35 8V30Z", orange, rim);
     path("M39 11H46M41 15H46");
   } else if (/change of state/i.test(title)) {
     path("M7 15L19 9L30 15V29L19 35L7 29Z", aqua);
     path("M7 15L19 21L30 15M19 21V35M32 22H41L37 18M41 22L37 26");
     path("M51 9Q39 26 45 32Q51 38 57 32Q63 26 51 9Z", blue, rim);
-    path("M47 29Q46 27 48 23", "none", "white");
+    path("M47 29Q46 27 48 23", "none", "var(--glint,white)");
   } else if (/gas|kinetic theory/i.test(title)) {
     path("M13 7V37H51V7M32 4V12");
     path("M14 10H50V15H14Z", gold);
@@ -101,7 +101,7 @@ function subjectIcon(title, lab = "") {
   } else if (/force/i.test(title)) {
     path("M5 34H59M28 19H56L50 13M56 19L50 25");
     path("M10 9H30V32H10Z", blue, rim);
-    path("M14 13H22M14 13V20", "none", "white");
+    path("M14 13H22M14 13V20", "none", "var(--glint,white)");
   } else if (/work.*energy/i.test(title)) {
     path("M5 36L48 14V36Z", aqua);
     path("M16 17L30 10L36 20L22 27Z", orange, rim);
@@ -135,7 +135,7 @@ function subjectIcon(title, lab = "") {
     path("M32 3Q18 21 32 39Q46 21 32 3Z", aqua);
     path("M4 11H32L58 25M4 31H32L58 17", "none", blue);
     disc(51, 21, 2.8, gold);
-  } else if (/reflection of light/i.test(title)) {
+  } else if (/reflection of light|^reflection$/i.test(title)) {
     path("M9 32H55V37H9Z", aqua);
     path("M32 4V32", "none", "currentColor", "2 4");
     path("M7 7L32 32L57 7M13 19H19V13M44 14H50V20", "none", blue);
@@ -150,13 +150,13 @@ function subjectIcon(title, lab = "") {
   } else if (/light|optics|prism|diffraction/i.test(title)) {
     path("M3 24L23 20");
     path("M15 35L31 6L47 35Z", aqua);
-    path("M23 20L38 19", "none", "white");
+    path("M23 20L38 19", "none", "var(--beam,white)");
     path("M38 19L60 11", "none", heat);
     path("M38 19L60 20", "none", orange);
     path("M38 19L60 30", "none", blue);
-  } else if (/electrostatic|charge/i.test(title)) {
+  } else if (/electrostatic|charge|electric field/i.test(title)) {
     disc(16, 21, 10, blue); disc(48, 21, 10, orange);
-    path("M11 21H21", "none", "white");
+    path("M11 21H21", "none", "var(--mark,white)");
     path("M43 21H53M48 16V26", "none", rim);
     path("M21 8Q32 -1 43 8M21 34Q32 43 43 34");
   } else if (/circuit/i.test(title)) {
@@ -176,7 +176,7 @@ function subjectIcon(title, lab = "") {
     path("M7 5L19 8L15 12L26 15L22 19L32 24", "none", heat);
     path("M32 30L48 14", "none", blue, "2 4");
     disc(50, 11, 6, blue);
-    path("M47 11H53", "none", "white");
+    path("M47 11H53", "none", "var(--mark,white)");
   } else if (/decay/i.test(title)) {
     path("M9 4V36H58M9 20H21V36M9 28H33V36", "none", "currentColor");
     path("M9 4C13 11 17 16 21 20S29 26 33 28Q42 33 56 34", "none", blue);

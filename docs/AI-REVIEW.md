@@ -7,6 +7,8 @@ Review https://github.com/JackyLi10777/physics-studio as a UX reference for the 
 
 Read the host project's instructions first. Use the comparison table in docs/DESIGN.md of Physics Studio to locate candidate functions, then check what has changed since that revision. Identify how it retrieves existing questions, option tables, original diagrams, solutions, permissions and attempt state. Record the branch and revision you inspected. If you cannot inspect a source, say so.
 
+The demo author could not access the teacher's question bank. Earlier local trials used separately written AI examples and diagrams. This public demo has blank rows, navigation artwork and a standalone simulation. Treat its screenshots as evidence of interaction only. Keep same-item verification separate. If the teacher has not checked the same authorised material locally, mark content parity as unverified.
+
 Try these journeys in the standalone demo and, where permitted, the host's local test mode. Use only non-sensitive test material. Never paste school content, keys or personal data into a prompt or external tool.
 1. Mix topics from two units. Return to the picker without losing the selection.
 2. Attach two non-sensitive test images as a question and a solution. Move the row. Check that both images, selection and key still belong to the same item.

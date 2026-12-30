@@ -60,6 +60,9 @@ const flagged = () => sheet.filter(q => q.flag).length;
 const label = () => submitted ? "Submitted" : started ? "In progress" : "Ready";
 function theme(dark) {
   document.documentElement.dataset.theme = dark ? "dark" : "light";
+  const logo = dark ? "assets/orbit-dark.svg" : "assets/orbit.svg";
+  $(".brand img").src = logo;
+  $('link[rel="icon"]').href = logo;
   $("#theme").replaceChildren(icon(dark ? "M12 7a5 5 0 1 1 0 10 5 5 0 1 1 0-10M12 1v2m0 18v2M1 12h2m18 0h2M4 4l2 2m12 12 2 2M4 20l2-2M18 6l2-2" : "M20 15A9 9 0 0 1 9 3a9 9 0 1 0 11 12z"),el("span",{},dark ? "Light mode" : "Dark mode"));
   $("#theme").setAttribute("aria-label",dark ? "Light mode" : "Dark mode");
   document.querySelectorAll(".guide").forEach(image => image.replaceWith(guide()));
@@ -76,8 +79,9 @@ function modal(title, content) {
   return dialog;
 }
 $("#info").onclick = () => modal("About Physics Studio", [
-  el("p", {}, "An independent interface study by JackyLi10777. Use a printed worksheet or choose images on this device. The lab is a separate simulation."),
-  el("p", {}, "Student and teacher views share this tab. Refresh to clear the session. No account or school question bank is connected."),
+  el("p", {}, "The teacher’s question bank was unavailable. Earlier local trials used AI-written examples with separately drawn diagrams, including the two-ball question."),
+  el("p", {}, "This demo starts with blank answer rows. Use your own worksheet in Teacher. The flight lab is a separate simulation."),
+  el("p", {}, "Both roles share this tab. Refresh to clear your work."),
   el("a", {href:"https://github.com/JackyLi10777/physics-studio", target:"_blank", rel:"noreferrer"}, "Project and teacher guide ↗")
 ]);
 function header(title, steps) {
@@ -118,6 +122,7 @@ function home() {
   }));
   const desk = el("section",{class:"desk"},[
     el("h2",{},"Your answer sheet"),
+    !started && !sheet.some(q=>q.image) && el("p",{},"Use your own worksheet. No school questions are included."),
     el("div",{class:"between"},[label(),el("strong",{},answered()+" / "+sheet.length)]),
     el("progress",{max:sheet.length,value:answered(),"aria-label":"Answered"}),
     link(submitted?"Review answers":started?"Continue":"Start practice",submitted?"review":"practise","btn primary wide"),
