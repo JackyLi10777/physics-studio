@@ -4,17 +4,25 @@ export function labelTrial(site) {
     .replace("<title>SYSS Physics Practice</title>", "<title>Physics Studio · Local demo</title>")
     .replace("<span>SYSS Physics</span>", "<span>Physics Studio</span>")
     .replace("</body>", `<style>
-  .try { display:flex; flex-wrap:wrap; align-items:center; justify-content:center; gap:0 .85rem;
-    padding:2px .5rem; font-size:.82rem; background:var(--accent-soft); }
-  .try a { display:flex; align-items:center; min-height:36px; font-weight:650; }
-  .try a[aria-current] { color:var(--fg); text-decoration:none; font-weight:850; }
-  body:has(.projector) .try { display:none }
+  .try { display:flex; flex-wrap:wrap; align-items:center; justify-content:center; gap:0 .7rem;
+    padding:0 .5rem; font-size:.86rem; background:var(--accent-soft); }
+  .try a, .try .current-role, .try .sample-origin { display:flex; align-items:center; justify-content:center;
+    min-height:44px; min-width:44px; font:inherit; color:var(--accent); background:none; border:0;
+    font-weight:750; text-decoration:none; text-underline-offset:.2em; padding:0 .25rem; cursor:pointer; }
+  .try .sample-origin { color:var(--muted); margin-right:.65rem; }
+  .try .current-role { cursor:default; color:var(--fg); font-weight:900; box-shadow:inset 0 -3px var(--accent); }
   .try .account-name { margin-inline-start:.3em; }
-  @media(max-width:505px){.try .account-name {display:none}}
+  .try .same-work { font-weight:900; }
+  .try .same-work::after { content:"→"; margin-left:.35em; }
+  @media (hover:hover){.try a:hover,.try .sample-origin:hover{text-decoration:underline}}
+  body:has(.projector) .try { display:none }
   @media(max-width:760px){body.menu-open #nav{max-height:calc(100dvh - 10rem - env(safe-area-inset-bottom))}}
-  @media(max-width:365px){.try{gap:0 .5rem; font-size:.76rem}}
-  .try .sample-origin { min-height:36px; font:inherit; font-weight:750; color:var(--accent); border:0; background:none;
-    text-decoration:underline; text-underline-offset:.2em; padding:.3rem .15rem; cursor:pointer; }
+  @media(max-width:540px){
+    .try { gap:0 .35rem; font-size:.82rem; padding-inline:.25rem }
+    .try .account-name {display:none}
+    .try .sample-origin {margin-right:auto}
+  }
+  @media(max-width:365px){.try{gap:0 .15rem; font-size:.76rem}}
   #trial-origin { width:min(26rem,92vw); padding:1.3rem; color:var(--fg); background:var(--card);
     border:1px solid var(--line); border-radius:1rem; }
   #trial-origin h2 { margin:0; font-size:1.3rem; }
@@ -36,7 +44,8 @@ export function labelTrial(site) {
       const button = document.createElement('button');
       button.type = 'button';
       button.className = 'sample-origin';
-      button.textContent = 'AI sample questions';
+      button.textContent = 'AI samples';
+      button.setAttribute('aria-label', 'AI samples · Where did these questions come from?');
       button.setAttribute('aria-haspopup', 'dialog');
       const details = document.getElementById('trial-origin');
       button.onclick = () => details.showModal();

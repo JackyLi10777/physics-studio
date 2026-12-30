@@ -250,7 +250,9 @@ function compareWithQuestion(dialog, close, body, { reference, number }) {
     const split = !!wide?.matches;
     toggle.hidden = split;
     // Keep the switch under the same finger when the source is shorter.
-    dialog.style.height = visible && !split ? dialog.offsetHeight + "px" : "";
+    if (visible && !split) body.dispatchEvent(new Event("pause-experiment"));
+    dialog.style.height = visible && !split && !body.querySelector(":scope > [role=status]")
+      ? dialog.offsetHeight + "px" : "";
     toggle.textContent = visible && !split ? "Back to lab" : "View Q" + number;
     dialog.classList.toggle("lab-split", split);
     dialog.classList.toggle("lab-peek", visible && !split);
@@ -339,7 +341,12 @@ function experimentButton(topic, q, context = {}, label) {
     (stage || opener.closest(".xcard") || opener.parentElement).append(dialog);
     const href = "#/experiments/" + slug;
     if (standalone) history.replaceState(null, "", href);
+    const pauseHidden = () => {
+      if (document.hidden) body.dispatchEvent(new Event("pause-experiment"));
+    };
+    document.addEventListener("visibilitychange", pauseHidden);
     function finish() {
+      document.removeEventListener("visibilitychange", pauseHidden);
       window.removeEventListener("hashchange", finish);
       dialog.removeEventListener("close", finish);
       endComparison?.();
@@ -361,7 +368,7 @@ function experimentButton(topic, q, context = {}, label) {
     }
     dialog.addEventListener("close", finish);
     // Browser Back can detach a modal without firing its close event.
-    if (trial) window.addEventListener("hashchange", finish);
+    window.addEventListener("hashchange", finish);
     opener.focus({ preventScroll: true });
     if (context.reference && !stage) endComparison = compareWithQuestion(dialog, close, body, context);
     dialog.showModal();

@@ -72,8 +72,12 @@ const server=http.createServer(async(req,res)=>{
  if(path==='/'||path==='/index.html'){
   const role=url.searchParams.get('as');
   const trial=role==='student'||role==='teacher';
-  const roleLink=(key,label,route,name)=>'<a href="/?as='+key+route+'"'+(key===role?' aria-current="page"':'')+'>'+label+'<span class="account-name"> · '+name+'</span></a>';
-  const strip='<div class="try"><a href="/">Home</a><span>AI sample questions</span>'+roleLink('student','Student','#/','Alex')+roleLink('teacher','Teacher','#/t','Ms Lam')+'</div>';
+  const roleLink=(key,label,route,name)=>{
+   const title=label+'<span class="account-name"> · '+name+'</span>';
+   return key===role ? '<span class="current-role" aria-current="true">'+title+'</span>'
+     : '<a href="/?as='+key+route+'">'+title+'</a>';
+  };
+  const strip='<div class="try" role="navigation" aria-label="Local demo"><a href="/">Home</a><span>AI sample questions</span>'+roleLink('student','Student','#/','Alex')+roleLink('teacher','Teacher','#/t','Ms Lam')+'</div>';
   res.writeHead(200,{'Content-Type':'text/html; charset=utf-8'});
   res.end(trial?shell.replace('<body>','<body>'+strip):read(local('welcome.html')));return;
  }

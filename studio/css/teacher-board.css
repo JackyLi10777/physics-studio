@@ -270,9 +270,14 @@
 
 /* Reflow when text enlargement leaves too little room for side-by-side controls. */
 @media (max-width:760px) {
-  .teacher-home, .teacher-results, .projector { container: teacher / inline-size }
+  .teacher-home, .teacher-results, .projector, .assignment-editor { container: teacher / inline-size }
 }
 @container teacher (width < 16rem) {
+  .assignment-editor .builder .sellist li { display:grid; grid-template-columns:1fr auto; row-gap:0 }
+  .assignment-editor .builder .sellist .seltext { grid-area:2/1/3/3; width:100% }
+  .assignment-editor .student-side header { flex-wrap:wrap }
+  .assignment-editor .student-side header h2 { flex-basis:100% }
+  .assignment-editor .builder-title h1 { font-size:1.3rem }
   .teacher-home .teacher-class .asg-body tr:not(:first-child) { display:flex; flex-direction:column; align-items:start }
   .teacher-home .teacher-class .asg-body tr td:nth-child(n) { align-self:start; max-width:100%; text-align:left }
   .teacher-priority .priority-actions { gap:.35rem }

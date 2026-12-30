@@ -31,7 +31,7 @@
 .work-dates [aria-current=date]:not(button) { color:var(--fg); }
 .work-marks { display:flex; position:absolute; bottom:.38rem; gap:.15rem; }
 .work-marks i { width:.3rem; height:.3rem; border-radius:100%; background:currentColor; }
-.work-item { scroll-margin-block:7rem; }
+.work-item, .work-moved, .work-filters a, .work-dates button { scroll-margin-block:6rem; }
 .work-item:focus { background:var(--accent-soft); }
 .work-page ul { list-style:none; padding:0; margin:0; }
 .work-page li { border-bottom:1px solid var(--line); }

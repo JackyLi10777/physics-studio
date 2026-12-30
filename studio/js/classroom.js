@@ -462,6 +462,14 @@ function present(slides, hasSubmissions, canDiscuss, start, initial = 0, onRetur
     // A release may change in another tab. Discard pending controls as well
     // so an earlier check cannot put an answer back on the screen.
     let recheck = false;
+    view.addEventListener("refresh-work", ({ detail }) => {
+      if (destination === "results" && !previous.endsWith("/" + detail)) return;
+      stage.querySelector(".slide-picker[open]")?.close();
+      clearReveals();
+      // Detach pending checks as well as visible answers. Never reveal the
+      // private results page when the teacher changes the release elsewhere.
+      draw(i);
+    });
     view.addEventListener("visibilitychange", () => {
       if (document.hidden) {
         if (!working.childElementCount && chart.hidden && !controls.querySelector(":disabled")) return;

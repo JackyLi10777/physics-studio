@@ -22,7 +22,7 @@ async function myAttempts(user, n) {
     reconcileDraft(user.uid, d.id, receipt);
     return { id: d.id, ...receipt };
   });
-@@ 17 3 199 @@
+@@ 17 3 203 @@
 // Assignment status must survive any number of later practice attempts. Keep the
 // two equality filters so we can use Firestore's built-in indexes and the owner rule.
 async function loadAssignments(user) {
@@ -123,6 +123,10 @@ function assignmentTable(user, rows, submitted) {
 }
 
 function renderAssignments(box, user, { classes, pending, submitted }, priority) {
+  if (user.isTeacher && !classes.length) {
+    box.replaceChildren(el("a", { class: "open-work btn", href: "#/t" }, "← Back to classes"));
+    return;
+  }
   const first = pending[0], date = toDate(first?.dueAt);
   const urgent = date && hkDay(date) <= hkDay();
   const left = urgent ? pending.slice(1) : pending;
@@ -248,7 +252,7 @@ async function pathSummary(user, recent) {
   ]);
   const page = el("section", { class: "student-home" }, [
     el("div", { class: "study-layout" }, [
-      el("div", { class: "path-welcome" }, [el("h1", {}, "Hello, " + (user.name.split(" ")[0] || "there")), jump, tour]),
+      el("div", { class: "path-welcome" }, [el("h1", {}, "Hello, " + ((user.isTeacher ? user.name : user.name.split(" ")[0]) || "there")), jump, tour]),
       el("div", { class: "learn-main" }, [priority, path]),
       el("aside", { class: "learn-side" }, [
         assignments, focus, quick, history,

@@ -8,7 +8,7 @@ I built this on [SYSS Physics Practice](https://github.com/syssch/physics), my p
 
 ## Try both sides of one class
 
-Choose **Try as student**. You’re Alex, one of 12 students in a fictional class. You can switch to the teacher, Ms Lam, in the same tab.
+Choose **Try as student**. You’re Alex, one of 12 students in a fictional class. You can switch to the teacher, Ms Lam, in the same tab. To jump straight to the first question, choose **Answer “Light at a boundary”** on the welcome page.
 
 1. **Alex** — Open **Assignments** (**Work** on a phone). Choose **Light at a boundary**, answer one question and go back. The row now shows **1/3 answered**. Select **Resume**, finish the other two and submit.
 2. Select **Teacher** at the top of the result. You’ll see the same assignment from Ms Lam’s side, with **1 of 12 submitted**. Choose **Release answers & solutions now** and confirm.

@@ -150,17 +150,23 @@ if (typeof matchMedia === "function") matchMedia("(max-width: 760px)").addEventL
   return nav.filter((n) => !n.external && !n.menuOnly).flatMap((n) => n.items ? n.items.map((s) => ({ ...s, match: new RegExp(`^${s.href.replace(/[/#]/g, "\\$&")}`) })) : [n]).slice(0, 5)
 @@ 78 0 1 @@
   document.body.dataset.view = state.mode;
-@@ 84 1 1 @@
+@@ 84 2 3 @@
   if (!teacher) right.push(el("span", { class: "chip-pts", hidden: !chipText(), title: "Your class and all-time leaderboard points" }, chipText()));
+  const trial = !!document.querySelector(".try");
+  if (user.isTeacher && !trial) {
 @@ 87 2 2 @@
       el("a", { href: "#/t", class: teacher ? "on" : "", "aria-current": teacher ? "true" : undefined }, "Teacher"),
       el("a", { href: "#/student", class: teacher ? "" : "on", "aria-current": teacher ? undefined : "true" }, "Student"),
+@@ 94 1 1 @@
+    user.isTeacher ? el("a", { href: teacher ? "#/student" : "#/t" }, [icon(teacher ? "user" : "school"), teacher ? (trial ? "Practise as teacher" : "Switch to student view") : "Back to classes"]) : null,
 @@ 99 1 1 @@
   disclosure(av, menu, "accountLinks");
-@@ 110 1 3 @@
+@@ 110 1 5 @@
     b.textContent = n ? String(n) : "";
-    if (b.dataset.key === "due") b.parentElement.setAttribute("aria-label",
-      n ? "Assignments, " + n + " outstanding" : "Assignments");
+    if (b.dataset.key === "due") {
+      const label = b.closest("#tabbar") ? "Work, assignments" : "Assignments";
+      b.parentElement.setAttribute("aria-label", n ? label + ", " + n + " outstanding" : label);
+    }
 @@ 115 1 10 @@
   const uid = state.user.uid;
   const list = history.state?.continueFrom || history.state?.retryReturn || history.state;

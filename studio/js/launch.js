@@ -20,6 +20,10 @@ export function launchLab(body, _topic, reading) {
   const buttons = ["Two speeds", "Drop vs launch"].map((name, i) => action(name, "btn small", () => select(i)));
   body.append(el("div", { class: "flight-modes", role: "group", "aria-label": "Compare flights" }, buttons), ...panels);
   select(initial);
+  body.addEventListener("pause-experiment", () => {
+    const active = panels.findIndex(panel => !panel.hidden);
+    cleanups[active]?.();
+  });
   // Switching modes already pauses the other flight. Keep the exact time,
   // not the rounded position shown on the slider.
   return () => {

@@ -12,6 +12,8 @@
 
 我未能讀取老師的題庫，因此使用 AI 製作了 104 條示例題目、選項、答案、解題步驟和 6 幅題圖，包括兩球落地的例子。班內 12 名學生和交卷紀錄均屬虛構。
 
+想直接試做，可在首頁按 **Answer “Light at a boundary”**。若想用 Ms Lam 的身分親自試題，請在老師頁面按頭像，選 **Practise as teacher**，完成後按 **Back to classes**。
+
 ## 先試一次交功課
 
 1. **學生 Alex**　開啟 **Assignments**，手機版在底部選 **Work**。在 **To do** 選 **Light at a boundary**。答一題後按左上角的 × 返回，清單會顯示 **1/3 answered**。按 **Resume** 接着作答。
@@ -37,13 +39,15 @@
 
 剛開始試用時，**Flight & collisions** 有 11 人已交卷。在 **Classes** 按 **Check hand-ins** 可找出尚未交卷的學生。按 **Plan discussion** 可查看最多人答錯的題目和常見錯誤選項。勾選要講解的題目，按 **Present selected** 試看投影畫面，或按 **Draft follow-up** 用所選題目草擬下一份練習。
 
+下圖以 **Motion essentials** 為例。投影時，若在同一瀏覽器的另一個分頁收回解答，投影會切回題目。重新公布後，您可自行決定何時再展示答案。
+
 ![逐題比較答錯、漏答和最常選錯的答案](discussion.png)
 
 ## 手機上試兩個操作
 
 左圖是學生的 **Work** 清單。按有圓點的日期，便會跳到當天要交的功課。
 
-右圖是從題目開啟的實驗。在 **Done** 選 **Motion essentials**，於第 1 題按 **Explore · Horizontal launch**。把高度由 2.5 m 改為 10 m，比較兩次的飛行時間，按 **Show calculation** 查看計算過程。按 **View Q1** 可重讀題目，返回實驗時仍會保留讀數。
+右圖是從題目開啟的實驗。在 **Done** 選 **Motion essentials**，於第 1 題按 **Explore · Horizontal launch**。把高度由 2.5 m 改為 10 m，比較兩次的飛行時間，按 **Show calculation** 查看計算過程。按 **View Q1** 重讀題目時，動畫會暫停。返回實驗時仍會保留讀數。
 
 <p>
   <img src="work-phone.png" alt="深色模式下的功課清單" width="280">

@@ -174,7 +174,7 @@ export async function assignmentList(user, filter = "todo", load, progress, timi
     body.replaceChildren(bar);
     const current = groups[filter];
     const moved = restore && sections.find(([key]) => key !== filter && groups[key].some(a => a.id === restore));
-    if (moved) body.append(el("a", { class: "work-moved", href: moved[2],
+    if (moved) body.append(el("a", { class: "work-moved", href: moved[2], "data-moved-id": restore,
       onclick: e => select(e, moved[0], moved[2], restore),
     }, moved[0] === "done" ? "Submitted · View in Done ›" : "Assignment moved to " + moved[1] + " ›"));
     if (!current.length) {
@@ -214,7 +214,9 @@ export async function assignmentList(user, filter = "todo", load, progress, timi
     }
     if (restore) {
       const link = [...body.querySelectorAll("[data-assignment]")].find(x => x.dataset.assignment === restore);
-      (link || body.querySelector(".work-moved") || bar.querySelector("[aria-current]"))?.focus({ preventScroll: updating });
+      const target = link || body.querySelector(".work-moved") || bar.querySelector("[aria-current]");
+      target?.focus({ preventScroll: updating });
+      if (updating && target) target.scrollIntoView?.({ block: "nearest" });
     }
   }
   // A teacher can release answers or change a deadline in another tab.
@@ -233,12 +235,15 @@ export async function assignmentList(user, filter = "todo", load, progress, timi
       if (!data.classes.some(c => c.id === cls)) cls = "";
       classPicker();
     }
-    draw(focus?.dataset.assignment, true);
-    if (!focus || focus.dataset.assignment) return;
+    const id = focus?.dataset.assignment || focus?.dataset.movedId;
+    draw(id, true);
+    if (!focus || id) return;
     const replacement = focus.tagName === "SELECT" ? header.querySelector("select") :
       focus.dataset.day ? body.querySelector('button[data-day="' + focus.dataset.day + '"]') :
       body.querySelector('a[href="' + focus.hash + '"]');
-    (replacement || body.querySelector("[aria-current=page]"))?.focus({ preventScroll: true });
+    const target = replacement || body.querySelector("[aria-current=page]");
+    target?.focus({ preventScroll: true });
+    target?.scrollIntoView?.({ block: "nearest", inline: "nearest" });
   }
   draw(saved?.assignmentReturn?.uid === user.uid ? saved.assignmentReturn.id : null);
   if (saved?.workUser === user.uid && !saved.assignmentReturn)

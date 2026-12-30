@@ -29,8 +29,14 @@ function matchAssignment() {
  }
  other.href = destination || original;
  name.textContent = destination ? (role === 'teacher' ? ' · View assignment' : ' · View results') : caption;
- if (destination) other.title = 'Open this assignment as '+(role === 'teacher' ? 'Alex' : 'Ms Lam');
- else other.removeAttribute('title');
+ other.classList.toggle('same-work', !!destination);
+ if (destination) {
+  other.title = 'Open this assignment as '+(role === 'teacher' ? 'Alex' : 'Ms Lam');
+  other.setAttribute('aria-label', role === 'teacher' ? "Student · View Alex’s assignment" : "Teacher · View this assignment’s results");
+ } else {
+  other.removeAttribute('title');
+  other.removeAttribute('aria-label');
+ }
 }
 const app = document.getElementById('app');
 if (app && other) new MutationObserver(matchAssignment).observe(app, {childList:true});
@@ -39,6 +45,7 @@ if (app && other) new MutationObserver(matchAssignment).observe(app, {childList:
 const work = typeof BroadcastChannel === 'function' ? new BroadcastChannel('physics-studio-work') : null;
 if (work) work.onmessage = ({data}) => {
  if (role === 'student') {
+  if (data?.reset && !data.reset.attemptId.endsWith('_p0')) return;
   const id = data?.assignment;
   const event = () => new CustomEvent('refresh-work', {detail:id});
   // Home and Work refresh their own lists and badge together. Elsewhere,
@@ -55,6 +62,9 @@ if (work) work.onmessage = ({data}) => {
    } else flags?.dispatchEvent(event());
    receipt?.dispatchEvent(event());
   }
+ }
+ if (role === 'teacher' && data?.assignment && !data.submitted) {
+  document.querySelector('.projector .lesson-view')?.dispatchEvent(new CustomEvent('refresh-work', {detail:data.assignment}));
  }
  if (role === 'teacher' && data?.submitted) {
   const link = [...document.querySelectorAll('a.assignment-title')].find(a => a.hash === data.submitted);
@@ -75,9 +85,8 @@ async function ask(op,...args){
  }
  if (op === 'call' && args[0] === 'resetSubmission' && data.result?.data?.status === 'reset') {
   const {attemptId,submittedAt} = args[1];
-  if (attemptId.endsWith('_p0')) {
-   work?.postMessage({assignment:attemptId.slice(0,-3), reset:{attemptId,submittedAt}});
-  }
+  const assignment = attemptId.replace(/_p\d+$/, '');
+  if (assignment !== attemptId) work?.postMessage({assignment, reset:{attemptId,submittedAt}});
  }
  return data.result;
 }
