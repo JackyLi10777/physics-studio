@@ -15,9 +15,10 @@
 | 跨課題練習 | 在 **Learn → Mix topics** 選擇不同單元的課題，按 **Apply**。每個課題佔答題紙一行。 |
 | 排列題序 | 在 **Teacher** 按題號選擇新位置。可直接對照紙本作答，也可用 **Add image** 在本機選取獲准使用的 PNG、JPEG 或 WebP 圖片。 |
 | 試用學生介面 | 在 **Key** 選擇答案，按 **Try as student**。選 A 至 D，按 **Unsure** 標記沒有把握的題目。 |
+| 跳到指定題目 | 在 **Answer sheet** 按題號，畫面會移至該題。要補上原圖，可按 **add an image in Teacher** 直接前往相應的一行。 |
 | 中途查閱 | 切換至 **Lab**，再回到 **Practise**。剛才的答案及標記仍然保留。 |
-| 交卷與重溫 | 按 **Check sheet** 核對漏答項目，再按 **Submit**。返回 **Teacher** 按 **Release answers**。只有填了答案的題目會計分。 |
-| 找回猜對的題目 | 在 **Review** 勾選 **Needs another look**，查看答錯、漏答或曾標記的題目。 |
+| 交卷與重溫 | 按 **Check sheet** 核對漏答項目，再按 **Submit**。返回 **Teacher** 按 **Release answers**。只有老師設定了正確答案的題目才計分。 |
+| 找回猜對的題目 | 在 **Review** 勾選 **Needs another look**，查看答錯、漏答或曾標記的題目。也可在 **Learn** 按已交卷的課題，直接查看該題的紀錄。 |
 
 學生和教師畫面共用同一個分頁，方便一人走完整個流程。任何人都可切換到教師畫面，請只用非敏感資料。重新整理網頁便會清除本次操作。示範版沒有連接校方題庫，也不會記錄學生成績。
 

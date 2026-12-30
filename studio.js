@@ -84,9 +84,11 @@ function header(title, steps) {
   const tour = tourButton(steps.map(([selector,title,text]) => ({target:() => $(selector),title,text})));
   return el("header", {class:"page-title"}, [el("h1",{},title),tour]);
 }
-function go(page) {
-  if (location.hash === "#" + page) draw();
-  else location.hash = page;
+let destination;
+function go(page, focus) {
+  if (location.hash === "#" + page) return draw(focus);
+  destination = focus;
+  location.hash = page;
 }
 function home() {
   const [name,...list] = units[unit];
@@ -108,8 +110,9 @@ function home() {
       if (!ready && submitted) return newSheet(topic);
       if (!ready) return mix(topic);
       index=question;
-      go(submitted?"review":"practise");
-      if(submitted) requestAnimationFrame(()=>main.querySelector(".rows")?.children[index]?.scrollIntoView({block:"center"}));
+      if(!submitted) return go("practise");
+      const row = ".rows > :nth-child("+(index+1)+")";
+      go("review",row+(sheet[index].image?" summary":""));
     },"step");
     return el("li",{},entry);
   }));
@@ -229,7 +232,8 @@ function practise() {
   },"btn primary");
   const work=el("section",{class:"working"},[
     el("div",{class:"between"},["Question "+(index+1)+" of "+sheet.length,flag]),
-    heading,q.image ? photo(q,index) : el("p",{},["Use a printed worksheet or ",link("add an image","teacher","inline"),"."]),
+    heading,q.image ? photo(q,index) : el("p",{},["Use a printed worksheet or ",
+      btn("add an image in Teacher",()=>go("teacher",".editor li:nth-child("+(index+1)+") .attachment button"),"inline"),"."]),
     answers,btn("Clear choice",()=>{q.choice="";draw(".choices button");},"linkbtn",{disabled:!q.choice}),
     el("footer",{},[btn("Back",()=>jump(index-1),"btn",{disabled:!index}),
       index<sheet.length-1 ? btn(q.choice?"Next  →":"Skip  →",()=>jump(index+1),"btn primary") : summary])
@@ -262,7 +266,7 @@ function review() {
         el("b",{},q.choice||"–"),revealed && el("b",{},q.key||"–")]);
       if (!submitted) rows.append(btn(title,()=>{index=i;go("practise");},"row"));
       else if(q.image) rows.append(el("details",{},[el("summary",{},title),photo(q,i)]));
-      else rows.append(title);
+      else {title.tabIndex=-1;rows.append(title);}
     });
     if(!rows.childElementCount)rows.append(el("p",{},"No questions need another look."));
   }
@@ -379,12 +383,19 @@ function draw(focus) {
   main.replaceChildren();
   ({learn:home,practise,teacher,review,lab})[current]();
   document.title=pages[current][0]+" · Physics Studio";
-  if(focus)main.querySelector(focus)?.focus({preventScroll:true});
-  else {window.scrollTo(0,0);main.focus({preventScroll:true});}
+  const target=focus && main.querySelector(focus);
+  if(!target){window.scrollTo(0,0);main.focus({preventScroll:true});return;}
+  target.focus({preventScroll:true});
+  if(target.matches(".working h2")){
+    const work=target.closest(".working");
+    if(work.getBoundingClientRect().top<0) work.scrollIntoView({block:"start"});
+  }else if(destination) target.scrollIntoView({block:"center"});
+  else (target.closest(".editor li")||target).scrollIntoView({block:"nearest"});
 }
 $(".skip").onclick=event=>{event.preventDefault();main.focus();};
 window.addEventListener("hashchange",()=>{
   document.querySelectorAll("dialog:not(.tour-layer)").forEach(dialog=>dialog.close());
-  draw();
+  draw(destination);
+  destination=undefined;
 });
 draw();

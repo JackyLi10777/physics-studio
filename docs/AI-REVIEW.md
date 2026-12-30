@@ -12,7 +12,7 @@ Try these journeys in the standalone demo and, where permitted, the host's local
 2. Move a worksheet row. Check that the image, selection and key still belong to the same item.
 3. Flag an answer as unsure, visit the lab, then resume on the same question.
 4. Submit with a blank. Compare the review before and after release. Include an unsure answer that was correct.
-5. Try a narrow phone, keyboard navigation, dark mode and reduced motion. Close a tour halfway through.
+5. On a narrow phone, select enough topics to scroll. Jump from the last number on the answer sheet to its question, then use “add an image in Teacher”. Verify the matching row is visible and focused. Try keyboard navigation, dark mode and reduced motion. Close a tour halfway through.
 
 Keep the original bank, wording, diagrams, options and worked solutions unchanged. Never reconstruct a missing question or image. Lab values describe the simulation only. Preserve server-side marking, release rules, student privacy and assignment permissions. The demo has one shared tab and exposes the teacher controls deliberately. Do not copy its trust model into the school site.
 

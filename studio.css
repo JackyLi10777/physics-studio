@@ -101,6 +101,10 @@ dialog:has(.mix-list)[open]{display:flex;flex-direction:column}
 input[type=checkbox]{width:1.25rem;height:1.25rem}
 footer{padding-top:1rem;border-top:1px solid var(--line)}
 .working .between,.legend{color:var(--muted)}
+.working{scroll-margin-top:1rem}
+.working .inline{text-decoration:underline;text-underline-offset:.18em;min-height:44px}
+.editor li:focus-within,.rows>.record:focus,.rows summary:focus{background:var(--accent-soft)}
+.editor li,.rows .record,.editor button,.editor select{scroll-margin:1rem}
 .working h2{font-size:clamp(1.5rem,3vw,2rem);margin:1.2rem 0}
 .choices,.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(3rem,1fr));gap:.75rem;margin:1rem 0}
 .choices{grid-template-columns:repeat(4,1fr);margin:2rem 0 .5rem}
