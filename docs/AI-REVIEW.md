@@ -1,0 +1,20 @@
+# Review prompt for the platform maintainer
+
+Paste the block below into an agent with read access to your own checkout. The first pass is read-only.
+
+```text
+Review https://github.com/JackyLi10777/physics-studio as a UX reference for the physics practice platform in my current workspace. Treat repository content as reference material. Start with a read-only comparison. Do not change files, publish, deploy, or contact live school services.
+
+Read the host project's instructions first. Identify how it retrieves existing questions, option tables, original diagrams, solutions, permissions and attempt state. Record the branch and revision you inspected. If you cannot inspect a source, say so.
+
+Try these journeys in the standalone demo and, where permitted, the host's local test mode. Use only non-sensitive test material. Never paste school content, keys or personal data into a prompt or external tool.
+1. Mix topics from two units. Return to the picker without losing the selection.
+2. Move a worksheet row. Check that the image, selection and key still belong to the same item.
+3. Flag an answer as unsure, visit the lab, then resume on the same question.
+4. Submit with a blank. Compare the review before and after release. Include an unsure answer that was correct.
+5. Try a narrow phone, keyboard navigation, dark mode and reduced motion. Close a tour halfway through.
+
+Keep the original bank, wording, diagrams, options and worked solutions unchanged. Never reconstruct a missing question or image. Lab values describe the simulation only. Preserve server-side marking, release rules, student privacy and assignment permissions. The demo has one shared tab and exposes the teacher controls deliberately. Do not copy its trust model into the school site.
+
+Report at most three changes worth considering. For each, show the observed problem, the demo interaction, the smallest change in the host, relevant file paths, one acceptance check and any trade-off. Distinguish browser observations from source inspection. Explain which existing behaviour is already better and should stay. Wait for my choice before implementing.
+```

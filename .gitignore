@@ -1,0 +1,14 @@
+.DS_Store
+Thumbs.db
+.env*
+node_modules/
+*.log
+*.zip
+*.pdf
+*.json
+*.csv
+*.xlsx
+*.key
+*.pem
+private/
+figures/

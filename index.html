@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="color-scheme" content="light dark">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' blob:; font-src 'self'; base-uri 'none'; form-action 'none'">
+  <title>Physics Studio</title>
+  <meta name="description" content="An interactive physics practice interface. Mix topics, rehearse a paper and investigate horizontal motion.">
+  <link rel="icon" href="assets/orbit.svg">
+  <link rel="stylesheet" href="studio.css">
+  <link rel="stylesheet" href="lab.css">
+  <link rel="stylesheet" href="tour.css">
+  <script defer src="illustrations.js"></script>
+  <script defer src="tour.js"></script>
+  <script defer src="lab.js"></script>
+  <script defer src="studio.js"></script>
+</head>
+<body>
+  <a class="skip" href="#content">Skip to content</a>
+  <div class="layout">
+    <aside class="rail">
+      <a class="brand" href="#learn"><img src="assets/orbit.svg" width="50" height="50" alt="">Physics<br>Studio</a>
+      <nav aria-label="Studio"></nav>
+      <div class="rail-foot"><button id="theme"></button><button id="info">About this demo</button></div>
+    </aside>
+    <main id="content" tabindex="-1"><noscript>Enable JavaScript to use the interactive demo.</noscript></main>
+  </div>
+  <div id="status" role="status"></div>
+</body>
+</html>
