@@ -114,3 +114,41 @@ html:has(.mix-practice[open]) { overflow:hidden; }
 .practice-page .set-heading .practice-mode button[aria-pressed=false] { display:block; color:var(--accent); border:none; padding:0; font-size:.94rem; min-height:44px; }
 .practice-page .set-heading .practice-mode button[aria-pressed=true] { display:none; }
 .practice-page .set-heading .practice-mode button:hover { text-decoration:underline; }
+
+.flagged-sets li {
+  display:grid; grid-template-columns:minmax(0,1fr) auto; gap:.7rem; align-items:center;
+}
+.flagged-sets .recall-open { min-height:44px; font-size:.95rem; padding:.5rem .7rem; }
+.recall-dialog {
+  background:var(--card); color:var(--fg); width:min(42rem,calc(100% - 1.2rem));
+  max-height:90vh; max-height:90dvh; padding:0; margin:auto; border:1px solid var(--line);
+  border-radius:1.2rem; overscroll-behavior:contain;
+}
+.recall-dialog[open] { display:flex; flex-direction:column; }
+.recall-dialog::backdrop { background:rgb(8 20 46 / 60%); }
+.recall-dialog :is(header,footer) {
+  display:flex; justify-content:space-between; align-items:center; gap:.65rem;
+  padding:.85rem 1.2rem; flex-shrink:0; background:var(--card);
+}
+.recall-dialog header { border-bottom:1px solid var(--line); }
+.recall-dialog header h2 { margin:0; font-size:1.22rem; }
+.recall-dialog :is(h2,.fb)[tabindex="-1"]:focus { outline:none; }
+.flagged-sets li { scroll-margin-block:5rem; }
+.recall-dialog header span { color:var(--muted); font-size:.95rem; }
+.recall-dialog footer { justify-content:flex-end; border-top:1px solid var(--line); }
+.recall-dialog footer:empty { display:none; }
+.recall-dialog .btn { min-height:44px; }
+.recall-dialog .qcard { padding:0; border:0; margin:0; }
+.recall-body { overflow:auto; padding:1rem 1.2rem; overscroll-behavior:contain; scroll-padding-block:.65rem; }
+.recall-body:empty { display:none; }
+.recall-body .fb { margin-top:1rem; }
+@media (max-width:600px) {
+  .recall-dialog[open] { width:100%; height:100%; max-height:100dvh; max-width:100%; border:0; border-radius:0; }
+  .recall-dialog :is(header,footer),.recall-body { padding:.9rem 1rem; }
+  .recall-body { flex:1; }
+  .recall-dialog footer { padding-bottom:max(.85rem,env(safe-area-inset-bottom)); }
+  .recall-dialog footer button { width:100%; }
+  .flagged-sets li { grid-template-columns:minmax(0,1fr); gap:0; padding-bottom:.75rem; }
+  .flagged-sets li .recall-open { justify-self:start; }
+  .flagged-sets li a { padding-bottom:.35rem; }
+}

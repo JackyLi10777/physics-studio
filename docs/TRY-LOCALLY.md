@@ -18,7 +18,7 @@ Scope: local trial only. Use the bundled fictional class and AI sample questions
 5. Keep the Node process alive in a local terminal. Read the actual http://127.0.0.1:PORT/ URL it prints. Use this one origin for both roles. Verify that the homepage responds with HTTP 200 and offers "Try as student" and "Try as teacher". If browser control is available, check /?as=student#/assignments for "Flight & collisions" and /?as=teacher#/t for "4A Physics". Leave the welcome page open. Save all classroom actions, submissions and answer releases for me.
 6. Give me clickable links to the welcome page, the student assignments and the teacher's classes. State what you actually verified, the local folder and how to stop the server. If a step fails, report the failed step and the shortest safe fix. Never guess a URL.
 
-Suggest one short experiment: submit "Light at a boundary" as Alex, release its solutions as Ms Lam, then check the student's result again.
+Leave me one short walkthrough to try myself. As Alex, submit "Light at a boundary". Choose "Teacher" at the top of the result, release the solutions as Ms Lam, then choose "Student" to check the three worked solutions. If I prefer to explore without submitting, point me to Assignments > Done > Motion essentials > Q1 > Explore · Horizontal launch.
 ```
 
 ## Start it yourself
@@ -35,7 +35,7 @@ npm ci --ignore-scripts --omit=dev --no-audit --no-fund
 node start.mjs
 ```
 
-3. Open the address printed in the terminal. Leave that window running. Open each role in its own tab to see the same class from both sides.
+3. Open the address printed in the terminal. Leave that window running. Use the role links at the top to switch views. To watch a new assignment appear, open both roles in separate tabs at the same address.
 
 Press **Ctrl+C** in the server terminal to end the session. Run `node start.mjs` again to start a fresh class. Use the new address each time.
 

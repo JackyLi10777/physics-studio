@@ -128,6 +128,14 @@ let routeVersion = 0;
       console.error(e);
       mount(el("p", { class: "error" }, errMsg(e)));
     }
+@@ 93 0 7 @@
+document.addEventListener("refresh-work", () => {
+  const account = user;
+  if (!account || account.isTeacher) return;
+  student().then(view => {
+    if (user === account) return view.refreshStudentStatus(account, true);
+  }).catch(() => console.warn("Navigation counts unavailable."));
+});
 @@ 95 1 21 @@
   if (user && user.uid !== u?.uid) {
     clearTemporaryDrafts();

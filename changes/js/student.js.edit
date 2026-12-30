@@ -1,5 +1,5 @@
 @@ 1 0 3 @@
-import { assignmentList, rememberAssignment } from "./assignments.js?v=202612302233";
+import { assignmentList, rememberAssignment, nextWorkChange } from "./assignments.js?v=202612302233";
 import { boardControls, teacherBoardPicker, pointsPanel, refreshPoints } from "./leaderboard.js?v=202612302233";
 import { tourButton } from "./tour.js?v=202612302233";
 @@ 4 2 6 @@
@@ -22,7 +22,7 @@ async function myAttempts(user, n) {
     reconcileDraft(user.uid, d.id, receipt);
     return { id: d.id, ...receipt };
   });
-@@ 17 3 198 @@
+@@ 17 3 199 @@
 // Assignment status must survive any number of later practice attempts. Keep the
 // two equality filters so we can use Firestore's built-in indexes and the owner rule.
 async function loadAssignments(user) {
@@ -70,11 +70,12 @@ function answerTiming(after) {
   return after ? `Answers after ${fmtDate(after)}` : "Awaiting teacher release";
 }
 
+function releaseAfter(a) {
+  if (!a.released && a.reveal === "manual") return null;
+  if (!a.released && a.reveal === "after_due" && toDate(a.dueAt) > new Date()) return a.dueAt;
+}
 function assignmentTiming(a) {
-  if (!a.released && a.reveal === "manual") return answerTiming(null);
-  if (!a.released && a.reveal === "after_due" && toDate(a.dueAt) > new Date())
-    return answerTiming(a.dueAt);
-  return answerTiming();
+  return answerTiming(releaseAfter(a));
 }
 
 function assignmentProgress(uid, item) {
@@ -85,7 +86,7 @@ function assignmentProgress(uid, item) {
 }
 
 export function assignmentsView(user, filter) {
-  return assignmentList(user, filter, () => assignmentsFor(user), assignmentProgress, assignmentTiming);
+  return assignmentList(user, filter, fresh => assignmentsFor(user, fresh), assignmentProgress, assignmentTiming);
 }
 
 function assignmentTable(user, rows, submitted) {
@@ -221,13 +222,14 @@ async function pathSummary(user, recent) {
   const data = await api.myProgress({ path: true });
   homeProgress.set(user, { last, expires: Math.min(Date.now() + 60000, data.nextReviewAt ?? Infinity), data });
   return data;
-@@ 23 0 406 @@
+@@ 23 0 476 @@
   const assignments = el("section", { class: "panel study-work" }, loading("Checking assignments…"));
   const recent = el("div", {}, loading());
   let drafts = practiceDrafts(user.uid);
   const priority = el("div", { class: "learn-priority" }, resumePractice(drafts));
   const path = el("div", { class: "path-space" }, loading("Loading chapters…"));
   const quick = quickPractice();
+  const focus = el("div", { class: "learn-recall" });
   const daily = el("div", { class: "study-daily" }, loading());
   const history = el("details", { class: "panel study-history" }, [
     el("summary", {}, "Recent results"), recent, el("a", { href: "#/history" }, "All results"),
@@ -249,7 +251,7 @@ async function pathSummary(user, recent) {
       el("div", { class: "path-welcome" }, [el("h1", {}, "Hello, " + (user.name.split(" ")[0] || "there")), jump, tour]),
       el("div", { class: "learn-main" }, [priority, path]),
       el("aside", { class: "learn-side" }, [
-        assignments, quick, history,
+        assignments, focus, quick, history,
         el("details", { class: "daily-read" }, [el("summary", {}, "Explain card of the day"), daily]),
         pointsPanel(),
       ]),
@@ -285,27 +287,56 @@ async function pathSummary(user, recent) {
       if (timing) timing.textContent = assignmentTiming(a);
     }
   }
-  function loadWork() {
-    const list = assignmentsFor(user);
-    if (!user.isTeacher) latestTeacherUpdate(user, list).then(link => {
+  let workTimer, workRequest = 0;
+  window.addEventListener("hashchange", () => window.clearTimeout(workTimer), { once: true });
+  function drawWork(data) {
+    if (!active()) return;
+    const focused = document.activeElement;
+    const open = [...assignments.querySelectorAll("details[open]")].map(d => !!d.querySelector(".assignment-score"));
+    const summary = focused?.tagName === "SUMMARY" && assignments.contains(focused) ? focused.textContent : null;
+    priority.querySelector(".priority-work")?.remove();
+    submitted = data.submitted;
+    updateTimes();
+    data.pending.sort(deadlineOrder());
+    renderAssignments(assignments, user, data, priority);
+    for (const d of assignments.querySelectorAll("details"))
+      d.open = open.includes(!!d.querySelector(".assignment-score"));
+    const count = data.pending.length;
+    jump.hidden = !count || !!priority.querySelector(".priority-work");
+    if (!jump.hidden) {
+      jump.textContent = count + (count === 1 ? " assignment" : " assignments") + " ›";
+      jump.href = data.pending.every(a => a.dueAt && toDate(a.dueAt) < new Date()) ? "#/assignments/missing" : "#/assignments";
+    }
+    const first = priority.querySelector(".priority-work a") || assignments.querySelector("a,summary") || tour;
+    if (focused && !focused.isConnected) {
+      const same = focused.dataset.assignment
+        ? [...page.querySelectorAll("a[data-assignment]")].find(a => a.dataset.assignment === focused.dataset.assignment)
+        : [...assignments.querySelectorAll("summary")].find(a => a.textContent === summary);
+      const parent = same?.closest("details");
+      if (parent && !summary) parent.open = true;
+      (same || first).focus({ preventScroll: true });
+    }
+    window.clearTimeout(workTimer);
+    if (count || submitted.length) workTimer = window.setTimeout(() => drawWork(data), nextWorkChange(data, new Date()));
+    return first;
+  }
+  function loadWork(fresh = false) {
+    const request = ++workRequest;
+    const list = assignmentsFor(user, fresh);
+    if (!user.isTeacher && !fresh) latestTeacherUpdate(user, list).then(link => {
       if (active() && link && !page.querySelector(".teacher-update")) page.querySelector(".path-welcome").append(link);
     }).catch(() => {
       // Keep the full list reachable even while the recent-update index is unavailable.
       if (active()) history.lastElementChild.textContent = "All results, reports & replies";
     });
     return list.then(data => {
-      if (!active()) return;
-      submitted = data.submitted;
-      updateTimes();
-      renderAssignments(assignments, user, data, priority);
-      const count = data.pending.length;
-      if (count && !priority.querySelector(".priority-work")) {
-        jump.textContent = count + (count === 1 ? " assignment" : " assignments") + " ›";
-        jump.href = data.pending.every(a => a.dueAt && toDate(a.dueAt) < new Date()) ? "#/assignments/missing" : "#/assignments";
-        jump.hidden = false;
-      }
-      return priority.querySelector(".priority-work a") || assignments.querySelector("a,summary") || tour;
+      if (request === workRequest) return drawWork(data);
     }, () => {
+      if (!active() || request !== workRequest) return;
+      window.clearTimeout(workTimer);
+      assignments.hidden = false;
+      priority.querySelector(".priority-work")?.remove();
+      jump.hidden = true;
       assignments.replaceChildren(el("h2", {}, "Assignments"), retry("assignments", loadWork));
       return assignments.querySelector("button");
     });
@@ -339,13 +370,45 @@ async function pathSummary(user, recent) {
       // A pending draw belongs to the current row. Let it finish before replacing the path.
       if (path.querySelector(".path-route[aria-busy=true]")) return;
       const unit = path.querySelector("select")?.value;
-      const panel = chapterPath(user.uid, limitBooks(books, limit), status, startSet, unit, drafts);
+      const course = limitBooks(books, limit);
+      const panel = chapterPath(user.uid, course, status, startSet, unit, drafts);
       path.replaceChildren(panel);
+      focus.replaceChildren();
+      const target = status?.reviewFocus;
+      const chapter = target && course.flatMap(book => book.chapters).find(c => String(c.id) === target.chapter);
+      if (chapter && !drafts.length) {
+        const { revisit, count } = target;
+        const label = (revisit ? "Try " : "Retry ") + count + (count === 1 ? " question" : " questions");
+        const action = el("span", { class: "recall-action" }, label);
+        const go = el("button", { type: "button" }, [
+          el("i", { class: "ti ti-" + (revisit ? "history" : "target-arrow"), "aria-hidden": "true" }),
+          el("span", {}, [el("small", {}, revisit ? "Review from memory" : "Focus on mistakes"),
+            el("strong", {}, chapter.en || "Chapter " + chapter.no)]), action,
+        ]);
+        go.addEventListener("click", async () => {
+          go.disabled = true;
+          action.textContent = "Starting…";
+          try {
+            await startSet("mistakes", target, () => active() && go.isConnected);
+          } catch (error) {
+            if (!active()) return;
+            if (/not-found$/.test(error.code)) {
+              homeProgress.delete(user);
+              focus.replaceChildren(el("a", { href: "#/practise/mistakes" }, "See current review questions ›"));
+            } else toast(practiceStartError(error), "error");
+          } finally {
+            go.disabled = false;
+            action.textContent = label;
+          }
+        });
+        focus.append(go);
+      }
       if (!status) path.prepend(retry("progress", loadPath));
       const n = status?.wrongNow;
       const link = quick.querySelector(".review-shortcut span");
+      link.textContent = "Review mistakes";
       if (n) link.textContent = "Review " + n + (n === 1 ? " mistake" : " mistakes");
-      if (status?.revisit) {
+      if (status?.revisit && (!focus.childElementCount || status.revisit > target.count)) {
         if (!n) link.textContent = "Review from memory";
         link.append(el("small", {}, status.revisit + (n ? " to try from memory" : " ready now")));
       }
@@ -356,6 +419,14 @@ async function pathSummary(user, recent) {
     }
   }
 
+  page.addEventListener("refresh-work", e => {
+    loadWork(true);
+    if (submitted?.some(item => item.id === e.detail)) {
+      homeProgress.delete(user);
+      if (recentData?.some(item => item.assignmentId === e.detail)) loadRecent();
+      loadPath();
+    }
+  });
   const work = loadWork();
   const results = loadRecent();
   const summary = results.then(() => active() ? pathSummary(user, recentData) : null).catch(() => null);
@@ -730,7 +801,7 @@ async function startReviewSet(origin, kind, args) {
     await startSet(kind, args, () => origin.isConnected);
   } finally {
     for (const control of controls) control.inert = false;
-@@ 177 30 38 @@
+@@ 177 15 160 @@
 }
 
 function reviewStart(available, revisit, alternative = false) {
@@ -769,7 +840,7 @@ function memoryReview({ revisit: n, nextReviewAt }, inProgress) {
     // A fresh draw can overlap an unfinished review. Keep resume first.
     inProgress.append(reviewStart(n, true, true));
     return null;
-@@ 208 6 98 @@
+  }
   if (!n) {
     if (!nextReviewAt) return null;
     // Round up so the displayed minute never invites an early start.
@@ -849,21 +920,59 @@ async function showFlagged(user, host) {
       location.hash = e.currentTarget.hash;
       history.replaceState({ fromFlags: user.uid, continueFrom: { redoPicker } }, "");
     });
+    links.classList.add("flagged-sets");
+    links.addEventListener("submission-reset", ({ detail }) => {
+      if (marked.some(a => a.id === detail.attemptId)) showFlagged(user, host);
+    });
     host.append(links);
-    for (const a of marked) {
+    for (const [index, a] of marked.entries()) {
+      const retry = el("button", { class: "btn recall-open", type: "button",
+        "aria-label": "Test myself on marked questions from " + (a.title || "Practice"),
+        hidden: a.mode === "assignment" && !user.isTeacher,
+        onclick: async () => {
+          retry.disabled = true;
+          try {
+            const { recallMarked } = await import("./recall.js?v=202612302233");
+            if (retry.isConnected && !host.hidden && auth.currentUser?.uid === user.uid)
+              await recallMarked(user, a, retry);
+          } catch { toast("Couldn’t open self-test. Try again.", "error"); }
+          finally { retry.disabled = false; }
+        },
+      }, "Test myself");
+      links.children[index].append(retry);
       const label = labels.get(a.id);
       if (!label || user.isTeacher) continue;
-      label.textContent = "Checking release…";
-      getDoc(doc(db, "classes", a.classId, "assignments", a.assignmentId)).then(snap => {
-        label.textContent = snap.exists() ? assignmentTiming(snap.data()) : "Open to check release";
-      }, () => { label.textContent = "Open to check release"; });
+      let request = 0, timer;
+      async function checkRelease() {
+        window.clearTimeout(timer);
+        if (!links.isConnected) return;
+        const current = ++request;
+        label.textContent = "Checking release…";
+        retry.hidden = true;
+        try {
+          const snap = await getDoc(doc(db, "classes", a.classId, "assignments", a.assignmentId));
+          if (current !== request || !links.isConnected) return;
+          const after = snap.exists() ? releaseAfter(snap.data()) : undefined;
+          label.textContent = snap.exists() ? answerTiming(after) : "Open to check release";
+          retry.hidden = !snap.exists() || after !== undefined;
+          if (after) {
+            const wait = +toDate(after) - Date.now() + 1;
+            timer = window.setTimeout(checkRelease, Math.min(wait, 2147483647));
+          }
+        } catch {
+          if (current === request) label.textContent = "Open to check release";
+        }
+@@ 193 14 9 @@
+      window.addEventListener("hashchange", () => window.clearTimeout(timer), { once: true });
+      links.addEventListener("refresh-work", e => { if (e.detail === a.assignmentId) checkRelease(); });
+      checkRelease();
     }
     const saved = history.state?.flagReturn;
     if (saved?.uid === user.uid && !host.hidden && document.activeElement === host.closest("section")?.querySelector("h1")) {
       const link = [...links.querySelectorAll("a")].find(a => a.hash === "#/review/" + saved.attemptId);
       (link || links.querySelector("a")).focus();
     }
-  }
+@@ 208 6 4 @@
   if (failed) host.append(el("div", { role: "status" }, [
     "Some marked sets couldn’t load. ",
     el("button", { type: "button", class: "linkbtn", onclick: () => showFlagged(user, host) }, "Try again"),

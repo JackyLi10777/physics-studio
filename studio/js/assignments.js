@@ -1,4 +1,4 @@
-import { el, mount, toDate, dueLabel, fmtDate, schoolDate, hkDay, loading } from "./ui.js?v=202612302233";
+import { el, mount, toDate, dueLabel, fmtDate, schoolDate, hkDay, readDeadline, deadlineOrder, loading } from "./ui.js?v=202612302233";
 
 // Restore the assignment, even if its deadline or submission changed while it was open.
 export function rememberAssignment(page, user, inWork = false) {
@@ -18,6 +18,54 @@ const sections = [
   ["missing", "Missing", "#/assignments/missing"],
   ["done", "Done", "#/assignments/done"],
 ];
+
+const dayMs = 86400000;
+
+// Both Learn and Work move on at the next local deadline or school midnight.
+export function nextWorkChange({ pending, submitted }, now, midnight = +readDeadline(hkDay(now) + "T00:00")) {
+  let next = midnight + dayMs;
+  for (const batch of [pending, submitted]) {
+    for (const item of batch) {
+      if (batch === submitted && (item.reveal !== "after_due" || item.released)) continue;
+      const due = toDate(item.dueAt);
+      if (due && due >= now) next = Math.min(next, +due + 1);
+    }
+  }
+  return Math.max(1, next - Date.now());
+}
+
+// The dates jump to the first assignment due that day. Keep later work visible.
+function weekStrip(start, rows) {
+  const label = date => schoolDate(date, { day: "numeric", month: "short" });
+  const end = new Date(start + 6 * dayMs);
+  const dates = el("div", { class: "work-dates" });
+  for (let i = 0; i < 7; i++) {
+    const date = new Date(start + i * dayMs);
+    const key = hkDay(date);
+    const items = rows.get(key);
+    const weekday = i === 0 ? "Today" : schoolDate(date, { weekday: "short" });
+    const text = [el("span", {}, weekday), el("strong", {}, key.slice(-2).replace(/^0/, ""))];
+    const attrs = { "aria-current": i === 0 ? "date" : null, "data-day": key };
+    if (!items) {
+      dates.append(el("span", attrs, text));
+      continue;
+    }
+    const first = items[0];
+    const description = weekday + " " + label(date) + ", " + items.length + " due. Jump to " + first.title;
+    dates.append(el("button", {
+      ...attrs, type: "button", title: description, "aria-label": description,
+      onclick: () => {
+        first.link.focus({ preventScroll: true });
+        first.link.scrollIntoView?.({ block: "nearest" });
+      },
+    }, [...text, el("span", { class: "work-marks" },
+      items.slice(0, 3).map(() => el("i")))]));
+  }
+  return el("div", { class: "work-week" }, [
+    el("h2", {}, ["Next 7 days", el("span", {}, label(new Date(start)) + " – " + label(end))]),
+    dates,
+  ]);
+}
 
 export async function assignmentList(user, filter = "todo", load, progress, timing) {
   const page = el("section", { class: "work-page" });
@@ -96,15 +144,27 @@ export async function assignmentList(user, filter = "todo", load, progress, timi
     return el("li", {}, row);
   }
 
-  function draw(restore) {
+  let rollover;
+  window.addEventListener("hashchange", () => window.clearTimeout(rollover), { once: true });
+
+  function draw(restore, updating = false) {
     const { classes, pending, submitted } = data;
     const now = new Date();
+    const start = +readDeadline(hkDay(now) + "T00:00");
     const matches = a => !cls || a.cls.id === cls;
     const groups = { todo: [], missing: [], done: submitted.filter(matches) };
-    for (const item of pending.filter(matches)) {
+    for (const item of pending) {
+      if (!matches(item)) continue;
       const due = toDate(item.dueAt);
       groups[due && due < now ? "missing" : "todo"].push(item);
     }
+    // Two deadlines may pass on an open page. Most recently missed still comes first.
+    if (filter === "missing") groups.missing.sort(deadlineOrder(+now));
+    // Recompute at the next deadline or Hong Kong midnight without fetching again.
+    window.clearTimeout(rollover);
+    if (pending.length || submitted.length) rollover = window.setTimeout(() => {
+      if (page.isConnected) redraw();
+    }, nextWorkChange(data, now, start));
     const bar = el("nav", { class: "work-filters", "aria-label": "Assignment status" });
     for (const [key, title, href] of sections) {
       const tab = el("a", { href, "aria-current": key === filter ? "page" : null,
@@ -129,41 +189,57 @@ export async function assignmentList(user, filter = "todo", load, progress, timi
       }
       body.append(message);
     } else {
-      let heading, list;
+      const week = new Map();
+      let heading, list, upcoming;
       for (const item of current) {
         const due = toDate(item.dueAt);
         const group = filter === "done" ? "Submitted" : filter === "missing" ? "Past deadline · You can still submit" :
-          !due ? "No deadline" : hkDay(due) === hkDay(now) ? "Due today" :
-          +due < +now + 7 * 86400000 ? "Next 7 days" : "Later";
+          !due ? "No deadline" : +due < start + 7 * dayMs ? "Next 7 days" : "Later";
         if (heading !== group) {
           heading = group;
           list = el("ul");
-          if (filter !== "done") body.append(el("h2", {}, group));
+          if (group === "Next 7 days") upcoming = list;
+          else if (filter !== "done") body.append(el("h2", {}, group));
           body.append(list);
         }
-        list.append(renderItem(item, now, item === current[0] && filter !== "done"));
+        const row = renderItem(item, now, item === current[0] && filter !== "done");
+        list.append(row);
+        if (list === upcoming) {
+          const key = hkDay(due);
+          if (!week.has(key)) week.set(key, []);
+          week.get(key).push({ title: item.title, link: row.firstElementChild });
+        }
       }
+      if (upcoming) upcoming.before(weekStrip(start, week));
     }
     if (restore) {
       const link = [...body.querySelectorAll("[data-assignment]")].find(x => x.dataset.assignment === restore);
-      (link || body.querySelector(".work-moved"))?.focus();
+      (link || body.querySelector(".work-moved") || bar.querySelector("[aria-current]"))?.focus({ preventScroll: updating });
     }
   }
   // A teacher can release answers or change a deadline in another tab.
+  let refresh = 0;
   page.addEventListener("refresh-work", async () => {
-    const fresh = await load().catch(() => null);
-    if (!fresh || !page.isConnected) return;
-    const focus = document.activeElement;
+    const request = ++refresh;
+    const fresh = await load(true).catch(() => null);
+    if (!fresh || !page.isConnected || request !== refresh) return;
     data = fresh;
-    if (!data.classes.some(c => c.id === cls)) cls = "";
-    classPicker();
-    draw();
-    if (focus.matches(".work-filters a")) body.querySelector("[aria-current]")?.focus({preventScroll:true});
-    if (focus.matches(".work-item")) {
-      const row = [...body.querySelectorAll(".work-item")].find(a => a.dataset.assignment === focus.dataset.assignment);
-      row?.focus({preventScroll:true});
-    }
+    redraw(true);
   });
+
+  function redraw(updateClasses = false) {
+    const focus = page.contains(document.activeElement) ? document.activeElement : null;
+    if (updateClasses) {
+      if (!data.classes.some(c => c.id === cls)) cls = "";
+      classPicker();
+    }
+    draw(focus?.dataset.assignment, true);
+    if (!focus || focus.dataset.assignment) return;
+    const replacement = focus.tagName === "SELECT" ? header.querySelector("select") :
+      focus.dataset.day ? body.querySelector('button[data-day="' + focus.dataset.day + '"]') :
+      body.querySelector('a[href="' + focus.hash + '"]');
+    (replacement || body.querySelector("[aria-current=page]"))?.focus({ preventScroll: true });
+  }
   draw(saved?.assignmentReturn?.uid === user.uid ? saved.assignmentReturn.id : null);
   if (saved?.workUser === user.uid && !saved.assignmentReturn)
     body.querySelector("[aria-current]")?.focus({preventScroll:true});

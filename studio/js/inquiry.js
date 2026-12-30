@@ -5,7 +5,7 @@ import { simulationLink, simulations } from "./physim.js?v=202612302233";
 import { SYLLABUS } from "./syllabus.js?v=202612302233";
 import { chapterLimit, limitBooks } from "./forms.js?v=202612302233";
 import { getBooks } from "./questions.js?v=202612302233";
-import { el, beginView, errMsg } from "./ui.js?v=202612302233";
+import { el, beginView, errMsg, typeset } from "./ui.js?v=202612302233";
 import { optionalModule } from "./optional.js?v=202612302233";
 
 const optics = optionalModule("./optics.js", "opticsLab");
@@ -23,11 +23,11 @@ const labs = {
   "Projectile Motion": { slug: "launch", title: "Horizontal launch", load: optionalModule("./launch.js", "launchLab"),
     path: "force-and-motion/horizontally-projected-motion", question: "Which ball lands first?" },
   "Gravitation": { slug: "orbits", title: "Orbits", load: optionalModule("./orbit.js", "orbitLab"),
-    path: "force-and-motion/orbits-at-different-heights", question: "Which satellite takes longer?" },
+    path: "force-and-motion/orbits-at-different-heights", question: "Which satellite takes longer?", keywords: "Kepler orbital motion period radius" },
   "Double-slit Interference and Diffraction Grating of Light": { slug: "fringes", title: "Double slit", load: optionalModule("./fringes.js", "fringeLab"),
     path: "wave-motion-and-ray-optics/youngs-double-slit-experiment", question: "What brings the fringes closer?" },
   "Two Mirrors and Periscopes": { slug: "periscope", title: "Periscope", load: optionalModule("./periscope.js", "periscopeLab"),
-    path: "wave-motion-and-ray-optics/reflections-by-a-periscope", question: "Can you aim the ray at the eye?" },
+    path: "wave-motion-and-ray-optics/reflections-by-a-periscope", question: "Can you aim the ray at the eye?", keywords: "laws of reflection incidence normal" },
   "Refraction of Light": { slug: "refraction", title: "Refraction", load: optics,
     path: "wave-motion-and-ray-optics/refraction-and-total-internal-reflection", question: "Which way does light bend?", keywords: "Snell's law refractive index glass" },
   "Total Internal Reflection of Light": { slug: "critical-angle", title: "Critical angle", load: optics,
@@ -38,7 +38,22 @@ const labs = {
 const action = (label, cls, onclick) => el("button", { type: "button", class: cls, onclick }, label);
 
 // A shared question may use different controls and readings in each lab.
-const labKey = (q, topic) => q.id + "/" + labs[topic].slug;
+// A few syllabus topics use the same apparatus. Keep the question's own
+// topic for any follow-up draw and list each experiment only once.
+const related = new Map([
+  ["Circular Orbital Motion & Kepler's Third Law", "Gravitation"],
+  ["Laws of Reflection", "Two Mirrors and Periscopes"],
+]);
+const apparatus = topic => labs[related.get(topic) || topic];
+function labTopics(topics) {
+  const unique = new Map();
+  for (const topic of topics) {
+    const slug = apparatus(topic)?.slug;
+    if (slug && (!unique.has(slug) || !related.has(topic))) unique.set(slug, topic);
+  }
+  return [...unique.values()];
+}
+const labKey = (q, topic) => q.id + "/" + apparatus(topic).slug;
 
 // Only retain the current simulation, never its surrounding question or
 // dialog. The account object is replaced on sign-out. Nothing is serialized.
@@ -55,7 +70,7 @@ export function linkedExperiment(user, href, questions, attemptId) {
   const slug = saved?.slug ?? (href?.startsWith("#/experiments/") && href.slice("#/experiments/".length));
   if (!slug) return null;
   // After a reload only reopen a lab matching an issued practice question.
-  const topic = questions.flatMap(q => q.subtopics || []).find(t => labs[t]?.slug === slug);
+  const topic = questions.flatMap(q => q.subtopics || []).find(t => apparatus(t)?.slug === slug);
   if (!topic) return null;
   const current = trials.get(user);
   let trial = current?.slug === slug ? current : { slug, topic, search: "" };
@@ -174,8 +189,12 @@ const revisit = "Revisit experiment";
 // A familiar example can open first. Read only the question stem, never
 // infer answers or copy its numbers. The learner can always switch examples.
 function openingExample(slug, q) {
-  if (!q || (slug !== "collisions" && slug !== "energy")) return;
+  if (!q || !["collisions", "energy", "launch"].includes(slug)) return;
   const stem = (q.textHtml || "").replace(/<[^>]+>/g, " ");
+  // Drop vs launch has two release heights. At landing, changing height
+  // retains the first path for comparison without changing the speed.
+  if (slug === "launch" && /\bfour times\s+(?:as high|(?:the |its )?(?:original )?(?:drop )?height)\b/i.test(stem))
+    return { a: 0, height: 2.5, fraction: 1, compareHeights: true };
   if (slug === "collisions" && /\b(?:rebound\w*|bounc\w*|wall)\b/i.test(stem)) return { ball: true };
   if (slug === "energy" && /\bpower\b/i.test(stem) && /\b(?:lift\w*|rais\w*|crane|hoist\w*|motor)\b/i.test(stem)) return { mode: 2 };
   if (slug === "energy" && /\bkinetic\s+energy\b/i.test(stem) && /\b(?:speed|velocity)\b/i.test(stem)
@@ -183,12 +202,12 @@ function openingExample(slug, q) {
 }
 
 export function inquiryButton(q, context) {
-  const topics = [...new Set(q.subtopics || [])].filter(t => Object.hasOwn(labs, t));
+  const topics = labTopics(q.subtopics || []);
   if (!topics.length) return null;
   const multiple = topics.length > 1;
   const buttons = topics.map(topic => {
     const visited = context.trial?.topic === topic || context.experiments?.has(labKey(q, topic));
-    const label = multiple ? labs[topic].title : context.inPractice ? (visited ? revisit : "Try the experiment") : null;
+    const label = multiple ? apparatus(topic).title : context.inPractice ? (visited ? revisit : "Try the experiment") : null;
     const resume = context.resumeFor?.(topic);
     return experimentButton(topic, q, { ...context, resume, multiple }, label);
   });
@@ -203,8 +222,8 @@ export function chapterExperiments(user, card) {
   if (!chapter) return [];
   let saved = cardReadings.get(user);
   if (!saved) cardReadings.set(user, saved = new Map());
-  return chapter.subtopics.filter(topic => Object.hasOwn(labs, topic)).map(topic => {
-    const { slug } = labs[topic];
+  return labTopics(chapter.subtopics).map(topic => {
+    const { slug } = apparatus(topic);
     const key = card.id + ":" + slug;
     // Start with one dropped ball before comparing two nonzero launch speeds.
     const reading = slug === "launch" ? { a: 0 } : undefined;
@@ -214,8 +233,42 @@ export function chapterExperiments(user, card) {
   });
 }
 
+// A wide workspace keeps the question beside the live apparatus. On phones
+// switch views in place so the current readings and scroll position survive.
+function compareWithQuestion(dialog, close, body, { reference, number }) {
+  const wide = window.matchMedia?.("(min-width: 64rem) and (min-height: 32rem)");
+  const toggle = action("", "btn small lab-switch", () => display(!question || question.hidden));
+  let question;
+  const header = close.parentElement;
+  close.setAttribute("aria-label", "Close experiment");
+  close.replaceChildren(el("i", { class: "ti ti-x", "aria-hidden": "true" }));
+  header.prepend(close);
+  header.append(toggle);
+  dialog.classList.add("question-lab");
+
+  function display(visible) {
+    const split = !!wide?.matches;
+    toggle.hidden = split;
+    // Keep the switch under the same finger when the source is shorter.
+    dialog.style.height = visible && !split ? dialog.offsetHeight + "px" : "";
+    toggle.textContent = visible && !split ? "Back to lab" : "View Q" + number;
+    dialog.classList.toggle("lab-split", split);
+    dialog.classList.toggle("lab-peek", visible && !split);
+    if (question) question.hidden = !visible;
+    else if (visible) {
+      question = reference();
+      body.before(question);
+      typeset(question);
+    }
+  }
+  const adapt = () => display(!!wide?.matches);
+  adapt();
+  wide?.addEventListener?.("change", adapt);
+  return () => wide?.removeEventListener?.("change", adapt);
+}
+
 function experimentButton(topic, q, context = {}, label) {
-  const { title, path, load, slug } = labs[topic];
+  const { title, path, load, slug } = apparatus(topic);
   const back = context.inReading ? "Back to reading" : context.inPractice ? "Back to question" : null;
   const standalone = !q && !back;
   // Reuse the graph on this page. Only its values survive navigation.
@@ -246,8 +299,9 @@ function experimentButton(topic, q, context = {}, label) {
     const sim = path && simulations.find(s => s.path === "physics/" + path);
     const link = sim && simulationLink(sim, topic === "Kinematics" ? "Free fall in PhySim" : "PhySim");
     const titleText = el("h2", {}, heading);
-    if (q) titleText.prepend(el("small", {}, "Simulation"));
+    if (q && !context.reference) titleText.prepend(el("small", {}, "Simulation"));
     dialog.append(el("header", {}, [titleText, close]), body);
+    let endComparison;
     // Reveal a calculation on activation, without scrolling past the
     // learner’s saved position when rebuilding an already-open panel.
     dialog.addEventListener("click", event => {
@@ -288,6 +342,7 @@ function experimentButton(topic, q, context = {}, label) {
     function finish() {
       window.removeEventListener("hashchange", finish);
       dialog.removeEventListener("close", finish);
+      endComparison?.();
       if (body.parentElement === dialog) {
         const reading = stop?.();
         body.remove();
@@ -308,6 +363,7 @@ function experimentButton(topic, q, context = {}, label) {
     // Browser Back can detach a modal without firing its close event.
     if (trial) window.addEventListener("hashchange", finish);
     opener.focus({ preventScroll: true });
+    if (context.reference && !stage) endComparison = compareWithQuestion(dialog, close, body, context);
     dialog.showModal();
     if (trial?.body) { restorePosition(trial); return; }
     async function openLab() {

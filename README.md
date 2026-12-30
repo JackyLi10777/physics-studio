@@ -8,11 +8,11 @@ I built this on [SYSS Physics Practice](https://github.com/syssch/physics), my p
 
 ## Try both sides of one class
 
-Open **Try as student** and **Try as teacher** in separate tabs at the same local address. Alex and Ms Lam share a fictional class of 12 students.
+Choose **Try as student**. You’re Alex, one of 12 students in a fictional class. You can switch to the teacher, Ms Lam, in the same tab.
 
 1. **Alex** — Open **Assignments** (**Work** on a phone). Choose **Light at a boundary**, answer one question and go back. The row now shows **1/3 answered**. Select **Resume**, finish the other two and submit.
-2. **Ms Lam** — In **Classes**, click the title **Light at a boundary**. Check the submission, choose **Release answers & solutions now** and confirm.
-3. **Alex** — Select **Check for answers** on the result, or reopen the assignment under **Done**. You can now read the three worked solutions.
+2. Select **Teacher** at the top of the result. You’ll see the same assignment from Ms Lam’s side, with **1 of 12 submitted**. Choose **Release answers & solutions now** and confirm.
+3. Select **Student** at the top to read the three worked solutions as Alex.
 
 I couldn’t access my teacher’s question bank. I used AI to write the 104 sample questions, answer choices and solutions, and to make the six question diagrams. That includes the two-ball example. The examples let you try the workflow. The questions on the school site will differ.
 
@@ -24,15 +24,19 @@ I compared the trial with [the revision I started from](https://github.com/syssc
 
 | Task | Starting point | Try it in Physics Studio |
 | --- | --- | --- |
-| Find homework | A table on the home page lists assignments and their status. | **To do**, **Missing** and **Done** separate upcoming work, overdue work and submissions. You can see the deadline and resume a draft from the same row. |
-| Choose practice | Pick a book, chapter, subtopic or skill, or leave a filter on All. | Follow a unit on **Learn** or use **Mix topics** to combine chapters from different units. |
+| Find homework | A table on the home page lists assignments and their status. | Pick a highlighted day in **Next 7 days** to jump to the work due that day. Unsubmitted work moves to **Missing** when the deadline passes. |
+| Choose practice | Pick a book, chapter, subtopic or skill, or leave a filter on All. | On **Learn**, revisit a question you corrected three days ago or focus on the topic with the most mistakes. **Mix topics** lets you pick several chapters across units. |
 | Check an answer | Submit the set to see the answers. | In practice, check and lock one answer at a time. For assignments, the teacher decides when solutions appear. |
-| Revisit a guess | Redo mistakes and blank answers. | Flag a question while solving it. Even if you guess correctly, you can find it under **Marked unsure**. |
-| Test a prediction | Open a separate simulation. | Try one of 11 experiments in the app. Change the speed of ball B in **Horizontal launch** and open **Show calculation**. |
+| Revisit a guess | Redo mistakes and blank answers. | Mark a question **Unsure**, even if you get it right. Under **Review → Marked unsure**, choose **Test myself** to try it again without changing your score. |
+| Test a prediction | Open a separate simulation. | Open a linked experiment beside the question. Change one value, compare the two paths and check the calculation. There are 11 experiments to explore. |
 | Set homework | Pick questions, arrange them and create the assignment. | Preview the student’s paper as you edit, save a draft and review the class, deadline and answer settings before assigning. |
-| Plan the next lesson | Open the class results and check individual responses. | Open **Flight & collisions**. Under **Class discussion**, choose questions to project without student names or use them to draft a follow-up. |
+| Plan the next lesson | Open the class results and check individual responses. | In **Classes**, choose **Check hand-ins** to see who still owes work, or **Plan discussion** to find common wrong answers. Project selected questions without names or use them to draft a follow-up. |
 
-![Teacher arranging a short assignment with a live student preview of the first question](docs/builder.png)
+## Try a question in the lab
+
+In **Assignments → Done**, open **Motion essentials**. At Q1, choose **Explore · Horizontal launch**. What happens to the flight time if the height goes from 2.5 m to 10 m? Select **10 m** to compare the paths, then **Show calculation** to check your reasoning. On a phone, **View Q1** brings the question back without losing the readings.
+
+![The question and its solution alongside a comparison of two launch heights](docs/question-lab.png)
 
 ## Run on your computer
 

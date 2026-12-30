@@ -164,6 +164,7 @@ function pairLab(panel, reading) {
 // Ideal horizontal projection. The plotted positions, time and range all use
 // the same clock. One metre has the same length on both axes.
 function dropLab(body, reading) {
+  const compareHeights = reading?.compareHeights;
   let height = reading?.height ?? 10, flight = fallTime(height);
   const graph = svg("svg", { viewBox: "-20 0 630 260", class: "launch-plot", role: "img" });
   const x0 = 56, top = 30, scale = 18, ground = top + scale * 10;
@@ -215,7 +216,8 @@ function dropLab(body, reading) {
   const hint = el("p");
   const working = labWorking({ height, a: 0, b: velocity }, clock.seek);
   const explanation = el("div", { class: "lab-conclusion", hidden: true }, [
-    el("strong", {}, "Both land together."), " Each falls the same vertical distance, ½gt².", hint,
+    el("strong", {}, compareHeights ? "Compare the two launch heights." : "Both land together."),
+    compareHeights ? " Flight time depends on height, not horizontal speed." : " Each falls the same vertical distance, ½gt².", hint,
   ]);
   const levels = [2.5, 10];
   const heights = levels.map(h => action(h + " m", "btn small", () => {
@@ -252,7 +254,8 @@ function dropLab(body, reading) {
       launchSpeed.textContent = speedValue.textContent;
       keep.disabled = saved?.speed === velocity && saved.height === height;
       keep.textContent = keep.disabled ? "Path kept" : "Keep path";
-      hint.textContent = !saved ? "What changes if you start from a different height?"
+      hint.textContent = !saved && compareHeights ? "Switch to " + (height === 2.5 ? "10" : "2.5") + " m to compare the launched ball’s time and range."
+        : !saved ? "What changes if you start from a different height?"
         : keep.disabled ? "Change the height or speed to compare paths."
         : saved.height === height ? "At the same height, only the range changes with launch speed."
         : saved.speed === velocity ? (height > saved.height
@@ -267,7 +270,7 @@ function dropLab(body, reading) {
     speedValue.textContent = velocity + " m/s";
     clock.seek(clock.fraction);
   });
-  body.append(el("h3", {}, "Which ball lands first?"),
+  body.append(el("h3", {}, compareHeights ? "What changes with height?" : "Which ball lands first?"),
     el("div", { class: "lab-key" }, [el("span", { class: "lab-drop" }, "Dropped"),
       el("span", { class: "lab-launch" }, "Launched"), el("span", { class: "muted" }, "No drag")]),
     graph, el("div", { class: "lab-replay" }, [clock.play, clock.timeline, action("Reset", "btn", () => { saved = null; previous.removeAttribute("d"); clock.seek(0); })]),
@@ -282,6 +285,6 @@ function dropLab(body, reading) {
   if (reading?.open) working.panel.open = true;
   return () => {
     clock.pause();
-    return { height, a: 0, b: velocity, fraction: clock.fraction, open: working.panel.open, saved };
+    return { height, a: 0, b: velocity, fraction: clock.fraction, open: working.panel.open, saved, compareHeights };
   };
 }

@@ -10,15 +10,56 @@ const u = role==='student'?{uid:'p0',email:'trial0@students.example',displayName
 export const getAuth=()=>({currentUser:u}),onAuthStateChanged=(a,f)=>setTimeout(()=>f(u),0);
 export const signOut=()=>{location.href='/'},signInWithPopup=()=>{location.href='/?as=student#/'};
 export const getFunctions=()=>({}), connectFunctionsEmulator=()=>{};
+// In the sample class, follow one hand-in across both roles. A private practice
+// result has no teacher-side assignment. Reuse the list read for the Work badge.
+const demoAssignments = new Set();
+const other = document.querySelector('.try a[href*="as="]:not([aria-current])');
+const original = other?.getAttribute('href');
+const name = other?.querySelector('.account-name');
+const caption = name?.textContent;
+function matchAssignment() {
+ if (!name) return;
+ let destination;
+ if (role === 'student' && document.querySelector('.assignment-receipt')) {
+  const id = location.hash.match(/^#\/review\/([\w-]+)_p0$/)?.[1];
+  if (demoAssignments.has(id)) destination = '/?as=teacher#/t/results/demo/'+id;
+ } else if (role === 'teacher' && document.querySelector('.teacher-results')) {
+  const id = location.hash.match(/^#\/t\/results\/demo\/([\w-]+)$/)?.[1];
+  if (id) destination = '/?as=student#/do/demo/'+id;
+ }
+ other.href = destination || original;
+ name.textContent = destination ? (role === 'teacher' ? ' · View assignment' : ' · View results') : caption;
+ if (destination) other.title = 'Open this assignment as '+(role === 'teacher' ? 'Alex' : 'Ms Lam');
+ else other.removeAttribute('title');
+}
+const app = document.getElementById('app');
+if (app && other) new MutationObserver(matchAssignment).observe(app, {childList:true});
+
 // Let two visible trial windows share updates without polling or interrupting a quiz.
 const work = typeof BroadcastChannel === 'function' ? new BroadcastChannel('physics-studio-work') : null;
 if (work) work.onmessage = ({data}) => {
- if (role === 'student' && !document.hidden) {
-  document.querySelector('.work-page')?.dispatchEvent(new Event('refresh-work'));
+ if (role === 'student') {
+  const id = data?.assignment;
+  const event = () => new CustomEvent('refresh-work', {detail:id});
+  // Home and Work refresh their own lists and badge together. Elsewhere,
+  // only the navigation needs to pick up a changed number of assignments.
+  const list = document.querySelector('.work-page, .student-home');
+  if (!list || !document.hidden || list.matches('.student-home')) (list || document).dispatchEvent(event());
+  if (id) {
+   document.querySelector('.recall-dialog')?.dispatchEvent(event());
+   const flags = document.querySelector('.flagged-sets');
+   const receipt = document.querySelector('.assignment-receipt');
+   if (data.reset) {
+    flags?.dispatchEvent(new CustomEvent('submission-reset', {detail:data.reset}));
+    receipt?.dispatchEvent(new CustomEvent('submission-reset', {detail:data.reset}));
+   } else flags?.dispatchEvent(event());
+   receipt?.dispatchEvent(event());
+  }
  }
  if (role === 'teacher' && data?.submitted) {
   const link = [...document.querySelectorAll('a.assignment-title')].find(a => a.hash === data.submitted);
   link?.closest('tr')?.querySelector('.submission-count')?.dispatchEvent(new Event('refresh-count'));
+  if (location.hash === data.submitted) document.querySelector('.teacher-results .submission-update')?.dispatchEvent(new Event('refresh-count'));
  }
 };
 async function ask(op,...args){
@@ -27,17 +68,31 @@ async function ask(op,...args){
  if(data.error)throw Object.assign(Error(data.error),{code:data.code});
  const changed = ['setDoc','updateDoc','deleteDoc'].includes(op) &&
   /^classes\/[^/]+\/assignments\/[^/]+$/.test(args[0]?.path);
- if (changed) work?.postMessage('changed');
+ if (changed) work?.postMessage({assignment:args[0].path.split('/').pop()});
  if (op === 'call' && args[0] === 'submitAnswers' && args[1]?.assignmentId) {
   const {classId,assignmentId} = args[1];
-  work?.postMessage({submitted:'#/t/results/'+classId+'/'+assignmentId});
+  work?.postMessage({submitted:'#/t/results/'+classId+'/'+assignmentId, assignment:assignmentId});
+ }
+ if (op === 'call' && args[0] === 'resetSubmission' && data.result?.data?.status === 'reset') {
+  const {attemptId,submittedAt} = args[1];
+  if (attemptId.endsWith('_p0')) {
+   work?.postMessage({assignment:attemptId.slice(0,-3), reset:{attemptId,submittedAt}});
+  }
  }
  return data.result;
 }
 const snapshot=o=>({...o,exists:()=>!!o.value,data:()=>o.value});
 export const getCountFromServer=async q=>{const count=await ask('count',q);return {data:()=>({count})}};
 export const getDoc=async ref=>snapshot(await ask('getDoc',ref));
-export async function getDocs(q){let docs=(await ask('getDocs',q)).map(snapshot);return {docs,size:docs.length,empty:docs.length===0,forEach:f=>docs.forEach(f)};}
+export async function getDocs(q){
+ const docs=(await ask('getDocs',q)).map(snapshot);
+ if (role==='student' && q.path==='classes/demo/assignments') {
+  demoAssignments.clear();
+  for (const d of docs) demoAssignments.add(d.id);
+  matchAssignment();
+ }
+ return {docs,size:docs.length,empty:docs.length===0,forEach:f=>docs.forEach(f)};
+}
 export const httpsCallable=(_,name)=>data=>ask('call',name,data??{});
 export const setDoc=(...a)=>ask('setDoc',...a),updateDoc=(...a)=>ask('updateDoc',...a),deleteDoc=(...a)=>ask('deleteDoc',...a),addDoc=(...a)=>ask('addDoc',...a);
 export function writeBatch(){let actions=[];return {set:(...a)=>actions.push(()=>setDoc(...a)),update:(...a)=>actions.push(()=>updateDoc(...a)),delete:(...a)=>actions.push(()=>deleteDoc(...a)),commit:async()=>{for(const f of actions)await f()}}}

@@ -89,7 +89,10 @@ export async function seed(fake, Timestamp, callable) {
  }
  // Reading prompts and assignments use distinct examples.
  put('meta/explainCards',reasoning(SYLLABUS));
- const assign=(id,title,ids,due,reveal)=>put('classes/demo/assignments/'+id,{title,questionIds:ids.map(i=>'lab'+i),dueAt:stamp(due),reveal,createdAt:stamp(-5),createdBy:teacher.email});
+ // Keep example deadlines at 6 pm in Hong Kong, regardless of startup time.
+ const schoolDay=Math.floor((now+8*3600000)/day)*day;
+ const assignmentDue=offset=>Timestamp.fromMillis(schoolDay+offset*day+10*3600000);
+ const assign=(id,title,ids,due,reveal)=>put('classes/demo/assignments/'+id,{title,questionIds:ids.map(i=>'lab'+i),dueAt:assignmentDue(due),reveal,createdAt:stamp(-5),createdBy:teacher.email});
  assign('flight','Flight & collisions',[1,2,3],1,'after_submit');
  assign('optics','Light at a boundary',[9,10,16],3,'manual');
  assign('warmup','Motion essentials',[5,6,8,7],-2,'after_due');

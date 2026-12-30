@@ -19,10 +19,17 @@ The launcher normalises line endings, substitutes example email domains and upda
 ## Follow one assignment
 
 1. In `.studio/js/student.js`, `loadAssignments` reads the student’s assignments and submissions separately from the recent practice feed. A long run of practice should never make a submitted assignment look unfinished.
-2. [assignments.js](../studio/js/assignments.js) groups the rows by status and due date. **Missing** means the deadline has passed and there is no submission. The class filter appears when there are multiple classes. Returning to the list restores the relevant row or offers a link to its new section.
+2. [assignments.js](../studio/js/assignments.js) groups the rows by status and due date. The seven-day strip uses Hong Kong dates. A timer updates the list at the next deadline or midnight. **Missing** means the deadline has passed and there is no submission. The class filter appears when there are multiple classes. Returning to the list restores the relevant row or offers a link to its new section.
 3. [drafts.js](../studio/js/drafts.js) and `.studio/js/quiz.js` keep work in progress separate from a submission. A checked practice answer locks that choice. Assignment solutions follow the teacher’s release setting. The review request checks that decision again.
 4. In `.studio/js/teacher.js`, start with `assignmentBuilder`, `assignmentRows` and `resultsView`. The title opens the question breakdown. The submission count opens the student list. [classroom.js](../studio/js/classroom.js) supports a discussion and a follow-up using selected questions.
-5. The local [bridge](../trial/bridge.mjs) tells other tabs in the same browser when to refresh a list or submission count. It sends no answers. The [server](../trial/server.mjs) runs the handlers with test doubles and keeps the class in memory.
+5. The local [bridge](../trial/bridge.mjs) links the student's receipt to the teacher's results for that assignment. It tells other tabs when a submission, reset or assignment change needs attention. It sends no answers. A new submission waits for the teacher to finish an edit before offering to reload the results.
+6. The [server](../trial/server.mjs) runs the handlers with test doubles and keeps the class in memory. The browser can reuse versioned static files and vendor assets for five minutes. Pages, responses to classroom requests and question figures stay out of the HTTP cache.
+
+## From a result to the next question
+
+- **Learn** uses the existing progress read to suggest a small set. A corrected mistake becomes eligible for recall after three days. Otherwise the suggestion favours the topic with the most current mistakes. A draft takes priority.
+- **Marked unsure** is private to the browser tab. [Test myself](../studio/js/recall.js) checks the receipt before opening a set and checks assignment access again before showing a solution. This self-test creates no new submission.
+- [Inquiry](../studio/js/inquiry.js) keeps a linked question and its experiment together. On a small screen the view switches between them, so the student keeps the same readings.
 
 ## What to compare before adopting a change
 

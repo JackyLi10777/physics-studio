@@ -312,3 +312,26 @@
   .practice-quiz.quiz-guided .answered::after { grid-column:2; grid-row:1 / 3; }
   .quiz-active .submitbar { margin-right:0; gap:.35rem; }
 }
+
+/* Keep the layout switch in the same place for assignments and practice. */
+.practice-quiz .question-strip { flex-wrap:wrap; row-gap:.25rem; }
+.practice-quiz .question-strip .quiz-layout { margin-left:auto; font-size:.9rem; }
+.practice-quiz .question-strip .quiz-layout + .tour-trigger { margin-left:0; }
+.practice-quiz .quiz-steps { min-width:4rem; }
+.practice-quiz .quiz-steps span { min-width:0; }
+.practice-quiz .quiz-status:has(> .quiz-save:only-child) { min-height:1.55em; }
+.quiz-active .qtext p, .given-solution p { text-wrap:pretty; }
+@media (max-width:32rem) {
+  .practice-quiz .qhead:has(.question-source:not([open])) {
+    grid-template-columns:auto minmax(0,1fr) auto;
+  }
+  .practice-quiz .qhead .question-source:not([open]) { min-width:0; grid-column:2; }
+  .practice-quiz .question-source:not([open]) summary { overflow-wrap:anywhere; }
+  .practice-quiz .qnum .quiz-resumed { display:block; margin-left:0; }
+  .practice-quiz .qhead:has(.question-source:not([open])) .quiz-flag { grid-column:3; grid-row:1; }
+  .quiz-active .quiz-flag { min-height:44px; }
+  .quiz-active .qhead { margin-bottom:.3rem; }
+  .quiz-guided .optlist { margin-block:.65rem .35rem; gap:.48rem; }
+  .quiz-guided .optlist .opt { min-height:2.75rem; padding:.5rem .8rem; }
+  .practice-quiz .question-strip:has(.x-back) .quiz-steps { order:1; flex-basis:100%; }
+}

@@ -5,7 +5,7 @@ import { tourButton } from "./tour.js?v=202612302233";
 @@ 2 1 1 @@
 import { collection, doc, getDoc, getDocs, getCountFromServer, setDoc, deleteDoc, updateDoc, query, where, orderBy,
 @@ 5 2 3 @@
-import { el, mount, beginView, loading, toast, errMsg, fmtDate, toDate, schoolDate, dueLabel, deadlineOrder, hkMinute, readDeadline, outsideHKTime, pct, chunk, typeset, store, rankCell } from "./ui.js?v=202612302233";
+import { el, mount, beginView, loading, toast, errMsg, fmtDate, toDate, schoolDate, dueLabel, deadlineOrder, hkDay, hkMinute, readDeadline, outsideHKTime, pct, chunk, typeset, store, rankCell } from "./ui.js?v=202612302233";
 import { getLikeCounts, likeCountOf, getAllQuestions, getQuestions, getTopics, getBooks, syllabusFilters, mixedSample, missingTopics, skillFilter, readQuestionIndex, chapterShort, chapterName, booksFromQuestions, renderQuestion, renderPrintQuestion, sourceLabel, subtopicLabel, searchMatcher } from "./questions.js?v=202612302233";
 import { inScope } from "./topics.js?v=202612302233";
 @@ 12 1 6 @@
@@ -18,17 +18,18 @@ import { optionalModule } from "./optional.js?v=202612302233";
 @@ 14 0 1 @@
 const loadWord = optionalModule("./docx.js", "buildPaperDocx");
 @@ 16 4 0 @@
-@@ 29 1 72 @@
+@@ 29 1 92 @@
 // Count receipts only. The current roster can differ from the submitting class,
 // so don't imply that the difference is the number of missing students.
 function assignmentAttempts(classId, assignmentId) {
   return query(collection(db, "attempts"), where("assignmentId", "==", assignmentId), where("classId", "==", classId));
 }
-function submissionCell(a, classId, auto, uid) {
+function submissionCell(a, classId, auto, uid, counted) {
   const cell = el("td", { class: "submission-count" });
   const button = el("button", { type: "button", class: "linkbtn", "aria-label": "Count submissions for " + a.title }, "Check");
+  let pendingCount = false;
   async function refresh() {
-    if (button.hasAttribute("aria-disabled")) return;
+    if (button.hasAttribute("aria-disabled")) { pendingCount = true; return; }
     button.setAttribute("aria-disabled", "true");
     button.textContent = "…";
     try {
@@ -38,6 +39,7 @@ function submissionCell(a, classId, auto, uid) {
       button.setAttribute("aria-label", count + " submitted. View students for " + a.title);
       const route = `#/t/results/${classId}/${a.id}`;
       button.dataset.results = route;
+      if (cell.isConnected) counted(route, count);
       button.title = "View by student";
       button.onclick = () => {
         location.hash = route;
@@ -45,8 +47,16 @@ function submissionCell(a, classId, auto, uid) {
       };
     } catch {
       button.textContent = "Retry";
+      button.onclick = refresh;
+      button.removeAttribute("data-results");
+      button.removeAttribute("title");
+      button.setAttribute("aria-label", "Retry submission count for " + a.title);
     } finally {
       button.removeAttribute("aria-disabled");
+      if (pendingCount && cell.isConnected) {
+        pendingCount = false;
+        refresh();
+      }
     }
   }
   button.onclick = refresh;
@@ -65,33 +75,43 @@ function releaseLabel(a, now) {
   return a.reveal === "manual" ? "Manual release" : "After deadline";
 }
 
-function assignmentRows(asg, cls, fresh, uid, returnTo) {
+function assignmentRows(asg, cls, { fresh, uid, returnTo, counted, work, shortcut }) {
   const now = Date.now();
-  const due = a => toDate(a.dueAt)?.getTime() ?? Infinity;
   const rows = [...asg].sort(deadlineOrder(now));
   const table = el("table", { class: "grid asg-body", "aria-label": cls.name + " assignments" }, [
     el("tr", {}, ["Assignment", "Submissions", "Due", "Answers", ""].map(h => el("th", { scope: "col" }, h))),
   ]);
   rows.forEach((a, i) => {
-    const upcoming = due(a) >= now;
+    const due = toDate(a.dueAt)?.getTime() ?? Infinity;
     const held = a.reveal === "manual" && !a.released;
-    const label = releaseLabel(a, now);
     const results = `#/t/results/${cls.id}/${a.id}`;
     const length = a.questionIds.length + (a.questionIds.length === 1 ? " question" : " questions");
-    table.append(el("tr", { "data-state": (upcoming ? "upcoming" : "past") + (held ? " manual" : "") }, [
+    const row = el("tr", {}, [
       el("td", {}, [el("a", { class: "assignment-title", href: results, "aria-label": "Results for " + a.title }, a.title), el("small", {}, length)]),
-      submissionCell(a, cls.id, fresh && (i < 3 || returnTo?.count === results), uid),
-      el("td", { class: "deadline" }, [dueLabel(a.dueAt, now), upcoming ? null : el("small", { class: "past-deadline" }, "Past deadline")]),
-      el("td", { class: "answer-state" + (held && !upcoming ? " awaiting" : "") }, label),
+      submissionCell(a, cls.id, fresh && (i < 3 || returnTo?.count === results), uid, counted),
+      el("td", { class: "deadline" }),
+      el("td", { class: "answer-state" }, held ?
+        shortcut(results, "Manual release", "manual-release", { reviewRelease: true }, a.title) : null),
       el("td", {}, [
         el("a", { href: `#/t/paper/${cls.id}/${a.id}`, "aria-label": "Print " + a.title }, "Print"),
       ]),
-    ]));
+    ]);
+    function update(time) {
+      const past = due < time;
+      row.dataset.state = (past ? "past" : "upcoming") + (held ? " manual" : "");
+      row.cells[2].replaceChildren(dueLabel(a.dueAt, time));
+      if (past) row.cells[2].append(el("small", { class: "past-deadline" }, "Past deadline"));
+      if (!held) row.cells[3].textContent = releaseLabel(a, time);
+      row.cells[3].classList.toggle("awaiting", held && past);
+    }
+    update(now);
+    table.append(row);
+    if (fresh) work.push({ a, cls, due, held, update, row });
   });
   return table;
 }
 
-@@ 31 7 27 @@
+@@ 31 7 97 @@
   if (!dashboardCache.has(user)) dashboardCache.set(user, { classes: null, asg: new Map(), query: "", state: "" });
   const homeCache = dashboardCache.get(user);
   const search = el("input", { type: "search", placeholder: "Find a class or assignment", "aria-label": "Find a class or assignment",
@@ -115,16 +135,87 @@ function assignmentRows(asg, cls, fresh, uid, returnTo) {
     if (action) homeCache.returnTo = { href: action.hash || action.dataset.results, count: action.dataset.results };
   });
   const newClass = el("a", { class: "btn", href: "#/t/class/new" }, "New class");
+  const priority = el("section", { class: "teacher-priority", hidden: true, "aria-label": "Assignment to follow up" });
+  const freshWork = [], counts = new Map();
+  function counted(route, count) {
+    counts.set(route, count);
+    const discussion = priority.querySelector(".plan-discussion");
+    if (discussion?.dataset.route !== route) return;
+    discussion.hidden = !count;
+    if (count && returnTo?.quick === "plan-discussion" && route === returnTo.href && document.activeElement === priority.querySelector(".check-hand-ins")) {
+      discussion.focus({ preventScroll: true });
+      delete returnTo.quick;
+    }
+  }
+  function shortcut(route, label, key, view, title) {
+    return el("button", { class: "linkbtn " + key, type: "button", "data-route": route,
+      "aria-label": title ? label + " settings for " + title : null,
+      hidden: key === "plan-discussion" && !counts.get(route), onclick: () => {
+        homeCache.returnTo = { href: route, quick: key };
+        location.hash = route;
+        history.replaceState({ lesson: { uid: user.uid, route, ...view } }, "");
+      } }, label);
+  }
+  // Use the existing assignment queries. Only the results page compares
+  // submissions against the current class register.
+  function nextTask(now) {
+    const upcoming = freshWork.find(x => Number.isFinite(x.due) && x.due >= now);
+    // An old manual assignment must not displace current work indefinitely.
+    const recent = freshWork.filter(x => x.due < now && now - x.due <= 7 * 86400000);
+    const held = recent.find(x => x.held);
+    const task = held || upcoming || recent[0];
+    if (!task) return priority.replaceChildren();
+    const { a, cls, due } = task;
+    const route = `#/t/results/${cls.id}/${a.id}`;
+    priority.replaceChildren(
+      el("div", {}, [
+        el("span", {}, [held ? "Awaiting release · " : due < now ? "Last due · " : "Next due · ", dueLabel(a.dueAt, now)]),
+        el("strong", {}, cls.name + " · " + a.title),
+      ]),
+      el("div", { class: "priority-actions" }, [
+        shortcut(route, "Check hand-ins", "check-hand-ins", { group: { filter: "missing" } }),
+        held ? shortcut(route, "Review release", "review-release", { reviewRelease: true })
+          : shortcut(route, "Plan discussion", "plan-discussion", { discussion: true }),
+      ]));
+  }
+  // Reuse the mounted rows and counts when the day or a deadline changes.
+  let timer;
+  function schedule(initial = false) {
+    if (!page.isConnected) return;
+    const now = Date.now();
+    const compare = deadlineOrder(now);
+    freshWork.sort((x, y) => compare(x.a, y.a));
+    const focus = document.activeElement;
+    const quick = priority.contains(focus) ? focus.dataset.route : null;
+    if (!initial) {
+      for (const item of freshWork) {
+        item.update(now);
+        item.row.parentNode.append(item.row);
+      }
+    }
+    nextTask(now);
+    filter();
+    if (quick) {
+      const same = [...priority.querySelectorAll("button")].find(b => b.className === focus.className && b.dataset.route === quick && !b.hidden);
+      const title = [...list.querySelectorAll(".assignment-title")].find(link => link.hash === quick);
+      (same || title)?.focus({ preventScroll: true });
+    } else if (!initial && list.contains(focus) && !focus.closest("[hidden]")) focus.focus({ preventScroll: true });
+    const midnight = +readDeadline(hkDay(now + 86400000) + "T00:00");
+    const first = freshWork.find(x => x.due >= now);
+    const next = Math.min(midnight, first?.due ?? Infinity);
+    timer = window.setTimeout(schedule, next - now + 1);
+  }
   const page = el("section", { class: "teacher-home" }, [
     el("header", { class: "teacher-heading" }, [
       el("h1", {}, "Classes"), el("div", { class: "roster-actions" }, [pasteLink(), newClass]),
-    ]), filters, list, empty,
+    ]), priority, filters, list, empty,
 @@ 39 2 0 @@
-@@ 42 10 17 @@
+@@ 42 10 18 @@
   function filter() {
     homeCache.query = search.value;
     homeCache.state = state.value;
     const text = search.value.trim().toLowerCase();
+    priority.hidden = !priority.childElementCount || !!text || !!state.value;
     let n = 0, any = false;
     const boxes = list.querySelectorAll(".teacher-class");
     for (const box of boxes) {
@@ -148,7 +239,7 @@ function assignmentRows(asg, cls, fresh, uid, returnTo) {
     box.querySelectorAll(".asg-body").forEach(n => n.remove());
     box.append(!asg ? el("p", { class: "muted asg-body" }, "Loading assignments…")
       : !asg.length ? el("p", { class: "muted asg-body no-assignments" }, "No assignments.")
-        : assignmentRows(asg, c, fresh, user.uid, returnTo));
+        : assignmentRows(asg, c, { fresh, uid: user.uid, returnTo, counted, work: freshWork, shortcut }));
 @@ 57 0 1 @@
     newClass.classList.toggle("primary", !classes.length);
 @@ 58 1 5 @@
@@ -181,13 +272,19 @@ function assignmentRows(asg, cls, fresh, uid, returnTo) {
         box.append(el("p", { class: "error asg-body" }, errMsg(e)));
         filter();
       }
-@@ 93 39 9 @@
+@@ 93 39 15 @@
+  if (page.isConnected && freshWork.length) {
+    schedule(true);
+    window.addEventListener("hashchange", () => window.clearTimeout(timer), { once: true });
+  }
   // Cached rows are replaced during refresh. Restore only once, unless the teacher has moved on.
   if (returnTo && page.isConnected && document.activeElement === document.body && !window.scrollY) {
     const link = [...list.querySelectorAll(".asg-body a")].find(a => a.hash === returnTo.href);
     if (!link || link.closest("[hidden]")) return;
     if (returnTo.created) link.closest("tr").classList.add("just-assigned");
-    const target = returnTo.count ? link.closest("tr").querySelector(".submission-count button") : link;
+    const quick = returnTo.quick && [...page.querySelectorAll("." + returnTo.quick)].find(b => b.dataset.route === returnTo.href);
+    const target = quick ? (quick.hidden ? priority.querySelector(".check-hand-ins") : quick)
+      : returnTo.count ? link.closest("tr").querySelector(".submission-count button") : link;
     target.focus({ preventScroll: true });
     target.scrollIntoView?.({ block: "center" });
   }
@@ -1805,7 +1902,7 @@ export async function resultsView(user, classId, assignmentId, updated) {
         : a.reveal === "after_due" ? "Answers hidden until the deadline." : "Answers hidden.");
 @@ 742 1 1 @@
     } catch (e) { release.disabled = editBtn.disabled = false; if (release.isConnected) toast(errMsg(e), "error"); }
-@@ 746 2 20 @@
+@@ 746 2 25 @@
   // An after-submit answer is private until the whole class has submitted.
   // Recheck at presentation time in case the release setting has changed.
   const enrolled = cls.studentEmails || [];
@@ -1813,10 +1910,15 @@ export async function resultsView(user, classId, assignmentId, updated) {
   const restriction = !revealState(a) ? "Answers hidden"
     : a.released || a.reveal === "after_due" ? ""
     : waiting ? `${waiting} still to submit` : !enrolled.length ? "No students enrolled" : "";
-  const updates = el("p", { role: "status", class: "notice", hidden: true }, [
-    "Submissions have changed. ", el("button", { type: "button", class: "linkbtn",
-      onclick: () => resultsView(user, classId, assignmentId) }, "Reload results"),
+  // Let the teacher finish an edit or discussion before replacing the results.
+  const updates = el("p", { role: "status", class: "notice submission-update", hidden: true }, [
+    "Submissions have changed. ", el("button", { type: "button", class: "linkbtn", onclick: () => {
+      if (!editBox.hidden) return;
+      if (!submissions.toolbar.closest("[hidden]")) return refresh.click();
+      resultsView(user, classId, assignmentId);
+    } }, "Reload results"),
   ]);
+  updates.addEventListener("refresh-count", () => { updates.hidden = false; });
   const canDiscuss = async (qid, responses = false) => {
     const latest = await api.checkDiscussion({ classId, assignmentId, qid, responses });
     if (latest.counts) {
@@ -1973,7 +2075,7 @@ export async function resultsView(user, classId, assignmentId, updated) {
     !completeKey ? el("p", { class: "notice" }, "Some answers are unavailable. Those questions have no correct percentage.")
       : changed.size ? el("p", { class: "notice" }, "Scores and the average are from submission. Question colours and percentages use the current answer key.") : null,
     ...groups.map(g => g.content),
-@@ 781 0 67 @@
+@@ 781 0 74 @@
   if (!mounted) return;
   cancelResultsTimer();
   syncRelease();
@@ -1986,6 +2088,13 @@ export async function resultsView(user, classId, assignmentId, updated) {
     checkDeadline();
     window.addEventListener("hashchange", cancelResultsTimer, { once: true });
   }
+  if (lesson.reviewRelease) {
+    remember({ reviewRelease: false });
+    if (release.isConnected && !release.hidden && !a.released) release.focus();
+    else toast("Answers already released.");
+  }
+  if (!updated && group?.filter === "missing" && !waiting)
+    toast(enrolled.length ? "All current students have submitted." : "No students enrolled.");
   if (updated) toast(group?.filter === "missing" && !waiting
     ? "No outstanding submissions. Showing all students." : "Results updated.");
   if (feedbackMode) {

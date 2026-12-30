@@ -11,7 +11,7 @@ import { updateChrome } from "./chrome.js?v=202612302233";
 import { auth, api } from "./fb.js?v=202612302233";
 import { practiceDrafts, quizDraft, saveQuizDraft, reviewFlags, saveReviewFlags } from "./drafts.js?v=202612302233";
 import { inquiryButton, followUp, linkedExperiment, practiceExperiment } from "./inquiry.js?v=202612302233";
-@@ 6 6 342 @@
+@@ 6 6 360 @@
 function jumpTo(card) {
   card.focus({ preventScroll: true });
   card.scrollIntoView?.({ block: "start" });
@@ -336,6 +336,24 @@ function missingNumbers(ids, questions) {
   return missing.length > 4 ? missing.length + " questions" : missing.join(", ");
 }
 
+// Use the same question renderer for the experiment reference, including
+// figure zoom and tables. Only a checked or released answer supplies it.
+function labReference(q, number, selected, review) {
+  return () => {
+    const source = renderQuestion(q, { number, selected, review, showSource: false });
+    source.removeAttribute("id");
+    source.className = "lab-reference";
+    source.querySelector(".qhead").replaceWith(el("h3", {}, "Question " + number));
+    const options = source.querySelector(":scope > .optlist, :scope > .opttable");
+    if (options) {
+      const choices = el("details", { class: "lab-choices" }, el("summary", {}, "Answer choices"));
+      options.replaceWith(choices);
+      choices.append(options);
+    }
+    return source;
+  };
+}
+
 // Keep only lab values per question during this sign-in. An assignment can
 // reuse its receipt ID after a reset, but not its previous experiment.
 const questionLabs = new WeakMap();
@@ -443,12 +461,12 @@ export async function runQuiz(cfg, opening) {
   page.append(el("div", { class: "question-strip" }, [
     backToQueue(uid, true) ||
       el("a", { href: workOrigin(uid) || "#/", class: "question-exit", "aria-label": workOrigin(uid) ? "Back to assignments" : "Back to home", onclick: returnToAssignments }, el("i", { class: "ti ti-x", "aria-hidden": "true" })),
-    cfg.practice ? steps : el("strong", {}, "Assignment"), cfg.practice ? null : switchView, help,
+    cfg.practice ? steps : el("strong", {}, "Assignment"), switchView, help,
   ]), el("h1", {}, cfg.allTopics ? "Mixed practice" : cfg.title), el("div", { class: "quiz-status" }, [
     cfg.requestedCount > questions.length ? el("span", {},
       `${questions.length} of ${cfg.requestedCount} questions available`) : null,
     topicProgress(cfg, questions, goTo)?.panel,
-    deadline?.line, cfg.practice && switchView, saveStatus,
+    deadline?.line, saveStatus,
   ]));
   if (!cfg.practice) page.append(el("progress", { max: questions.length, value: 0, "aria-label": "Questions answered" }));
   page.append(list, bar, constantsPullout(page));
@@ -598,7 +616,7 @@ export async function runQuiz(cfg, opening) {
     }
 @@ 36 2 1 @@
   page.addEventListener("click", e => { if (!bar.contains(e.target) && !map.hidden) toggleMap(false); });
-@@ 39 3 296 @@
+@@ 39 3 297 @@
   function remember(i, answered = false) {
     if (submitBtn.disabled || list.inert || !current()) return;
     if (issueQuestion !== null && issueQuestion !== i) issue.hidden = true;
@@ -797,7 +815,8 @@ export async function runQuiz(cfg, opening) {
       body
         ? el("section", { class: "given-solution" }, [questionFigureLinks(original, number), el("h3", {}, "Solution"), body])
         : el("p", { class: "muted" }, "No worked solution yet. You can ask your teacher after submitting this set."),
-      inquiryButton(q, { inPractice: true, trial, experiments }),
+      inquiryButton(q, { inPractice: true, trial, experiments, number,
+        reference: labReference(q, number, response, result) }),
       reading(q, { number, back: () => jumpTo(card) }),
     ]);
     card.append(resultBox);
@@ -977,7 +996,7 @@ function reviewLabels(entries) {
   return entries.map(({ label, card, source }) => {
     if (label && !repeated.has(label)) return label;
     return openingSentence(card) || source;
-@@ 54 1 381 @@
+@@ 54 1 387 @@
 }
 
 function openingSentence(card) {
@@ -1347,17 +1366,23 @@ function watchRelease({ page, receipt, result, active, drafts, ids, withheld, re
     focus?.focus({ preventScroll: true });
     window.scrollTo(0, scroll);
   }
-  function changed() {
-    if (document.hidden) {
+  function changed(event) {
+    const update = event?.type === "refresh-work";
+    if (document.hidden || update) {
       generation++;
-      if (page.hidden) return;
-      focus = document.activeElement;
-      scroll = window.scrollY;
-      page.hidden = true;
-      page.before(cover);
-    } else if (page.hidden) check();
+      if (!page.hidden) {
+        focus = document.activeElement;
+        scroll = window.scrollY;
+        page.hidden = true;
+        page.before(cover);
+      }
+    }
+    if (page.hidden && !document.hidden) check();
   }
   receipt.addEventListener("visibilitychange", changed);
+  receipt.addEventListener("refresh-work", event => {
+    if (result.attemptId === event.detail + "_" + auth.currentUser?.uid) changed(event);
+  });
   if (document.hidden) changed();
 @@ 58 6 27 @@
 export function showReview({ uid, user, justSubmitted, title, questions, responses, result, flagged, backHref = "#/", note, next, student = false, reports, retrySummary }) {
@@ -1433,7 +1458,7 @@ export function showReview({ uid, user, justSubmitted, title, questions, respons
     const { reviewView } = await import("./student.js?v=202612302233");
     if (button.isConnected && location.hash === route && auth.currentUser?.uid === uid) await reviewView(user, result.attemptId);
   }
-@@ 73 3 50 @@
+@@ 73 3 73 @@
     const material = !replaced && history.state?.fromLearn === uid && history.state.explanation ? "Your teacher’s reply and answers" : "Answers";
     const releaseText = r => r.reveal === "manual" ? `${material} will appear when your teacher releases them.`
       : `${material} will appear after the due date${r.dueAt ? ` (${fmtDate(r.dueAt)})` : ""}.`;
@@ -1442,13 +1467,25 @@ export function showReview({ uid, user, justSubmitted, title, questions, respons
     let reopen;
     function changed(replaced) {
       reopen = replaced ? "Open latest result" : "Check assignment";
+      if (!replaced) {
+        const notes = unsentNotes(openReports(page, restoring), previousIds);
+        page.querySelectorAll("dialog[open]").forEach(dialog => dialog.close());
+        status.textContent = "This submission is no longer available.";
+        check.textContent = reopen;
+        check.classList.add("primary");
+        receipt.replaceChildren(el("h1", {}, title), el("div", { class: "notice release-status" }, [status, check]));
+        page.replaceChildren(receipt);
+        if (notes) page.append(notes);
+        if (!check.disabled) check.focus();
+        return;
+      }
       receipt.querySelector(".receipt-art")?.remove();
       if (justSubmitted) heading.textContent = "Previous submission";
       scorebox.firstElementChild.textContent = "Previous score";
       const leave = actions.querySelector(".primary");
       if (leave) leave.className = "linkbtn";
       check.classList.add("primary");
-      status.textContent = replaced ? "There’s a newer submission for this assignment." : "This submission is no longer available.";
+      status.textContent = "There’s a newer submission for this assignment.";
       if (openReports(page, restoring).size) status.append(" Copy any unsent notes before leaving.");
     }
     check.addEventListener("click", async event => {
@@ -1483,13 +1520,24 @@ export function showReview({ uid, user, justSubmitted, title, questions, respons
         if (active() && document.activeElement === document.body) check.focus({ preventScroll: true });
       }
     });
+    receipt.addEventListener("submission-reset", ({ detail }) => {
+      if (result.attemptId === detail.attemptId && result.submittedAt === detail.submittedAt) {
+        changed(false);
+      }
+    });
+    receipt.addEventListener("refresh-work", event => {
+      if (!reopen && !check.disabled && result.attemptId === event.detail + "_" + uid) {
+        status.textContent = "Your teacher updated this assignment.";
+        check.textContent = "Check for answers";
+      }
+    });
     receipt.append(el("div", { class: "notice release-status" }, [status, check]));
 @@ 77 4 4 @@
   if (reports && result.revealed) receipt.append(el("p", { class: "muted small", role: "status" }, "Answers released."));
   if (reports && !result.revealed) {
     const notes = unsentNotes(reports, previousIds, true);
     if (notes) receipt.append(notes);
-@@ 82 8 143 @@
+@@ 82 8 145 @@
   // A missing answer key is not a mistake. Keep question numbers, flags and
   // unsent reports intact when narrowing down the original set.
   const missed = new Set(result.revealed ? questions
@@ -1551,10 +1599,9 @@ export function showReview({ uid, user, justSubmitted, title, questions, respons
   }
   questions.forEach((q, i) => {
     const number = numbers.get(q.id);
-    const card = renderQuestion(q, {
-      number, selected: (responses || {})[q.id],
-      review: result.revealed ? { answer: result.answers[q.id], correct: result.correct[q.id], solution: result.solutions?.[q.id] } : { answer: null },
-    });
+    const selected = responses?.[q.id];
+    const review = result.revealed ? { answer: result.answers[q.id], correct: result.correct[q.id], solution: result.solutions?.[q.id] } : { answer: null };
+    const card = renderQuestion(q, {number, selected, review});
     const unsure = flagged.has(q.id);
     card.tabIndex = -1;
     marked.push({ card, id: q.id, number, source: sourceLabel(q), blank: !responses?.[q.id],
@@ -1588,13 +1635,15 @@ export function showReview({ uid, user, justSubmitted, title, questions, respons
     }
     if (result.revealed) {
       const context = { previousIds, trial, experiments, position: () => rememberReview(marked[i]) };
+      let extra;
       if (result.answers[q.id]) {
+        context.number = number;
+        context.reference = labReference(q, number, selected, review);
         const resume = i === returnIndex ? position : null;
         const solution = card.querySelector(".solution");
         if (!solution) card.append(el("p", { class: "muted no-working" }, "No worked solution yet."));
         else if (resume?.solution === false) solution.open = false;
-        const extra = reading(q, { number, back: () => jumpTo(card), resume });
-        if (extra) card.append(extra);
+        extra = reading(q, { number, back: () => jumpTo(card), resume });
       }
       const drafts = followUps.get(q.id);
       if (drafts && result.answers[q.id]) {
@@ -1610,6 +1659,7 @@ export function showReview({ uid, user, justSubmitted, title, questions, respons
       const corrected = result.kind === "mistakes" && result.correct[q.id];
       const actions = el("div", { class: "review-actions", hidden: !inquiry }, inquiry);
       card.append(actions);
+      if (extra) card.append(extra);
       if (context.resume) {
         const label = q.subtopics?.length > 1 && drafts[0].topic ? "Resume · " + drafts[0].topic : "Resume practice";
         actions.append(el("button", { type: "button", class: "btn primary review-resume", onclick: context.resume }, label));

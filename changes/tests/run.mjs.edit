@@ -966,7 +966,7 @@ await go("#/history");
   } finally { api.getReview = read; }
   $(".set-retry button").click();
 }
-@@ 249 1 36 @@
+@@ 249 1 37 @@
 ok(byText(".notice", "after the due date") && $(".quiz-review-flag") && !$(".opt.right, .opt.wrong, .solution, .inquiry-open"),
   "reopened review shows the student's flag but withholds answers, solutions and inquiry prompts");
 { // A missing first question does not renumber the rest or leave an empty jump bar.
@@ -996,6 +996,7 @@ ok(byText(".notice", "after the due date") && $(".quiz-review-flag") && !$(".opt
     fake.store.delete(path);
     $(".check-release").click();
     await waitFor(() => byText(".check-release", "Check assignment"), "reset during review");
+    ok(!$(".review-board .scorebox, .review-board .points, .quiz-review-flag"), "a reset clears the old score, points and question flags");
     $(".check-release").click();
     await waitFor(() => $(".set-retry a"), "pending assignment");
     ok($(".set-retry a").hash === `#/do/${classId}/${a2}` && !fake.store.has(path), "a reset offers the open assignment without resubmitting");
@@ -2090,7 +2091,7 @@ ok(rows.slice(1, -1).every(tr => tr.querySelector(".submission-time")?.textConte
 @@ 535 0 2 @@
 ok($$(".teacher-results .qcard .keyline").map(line => line.textContent).join() ===
   qids1.map(id => "Answer: " + key[id]).join(), "the teacher’s answer lines follow the original assignment order");
-@@ 537 1 243 @@
+@@ 537 1 245 @@
 byText(".submission-filters button", "Not submitted").click();
 ok($$("table.results tr:not([hidden])").length === 2 && !$("tr.missing").hidden,
   "private follow-up identifies only students who have not submitted");
@@ -2112,6 +2113,8 @@ ok(csvName.endsWith(".csv"), "CSV export requests a file download");
   const { overview } = lessonPlan({ items: [{ q, number: 1, counts: { B: 2, A: 1 }, feedback: [], answer: "B" }],
     submitted: 4, lesson: {}, showStudents: (number, filter) => { chosen = [number, filter.option]; } });
   const table = overview.querySelector(".response-table");
+  ok(!overview.querySelector(".response-pattern") && !overview.textContent.includes("null"),
+    "a single wrong response does not create a class-wide pattern or a placeholder");
   ok(table.rows[1].cells[1].textContent === "Left" && table.rows[1].cells[3].textContent === "1"
     && table.querySelector(".answer-key .response-count").textContent === "2" && !overview.querySelector(".response-bars"),
     "tabular analysis keeps the original choices and counts together in option order");
@@ -2864,7 +2867,7 @@ ok(csvName.endsWith(".csv"), "CSV export requests a file download");
   fake.setUser(T); await sleep(50); await go("#/t"); await waitFor(() => byText(".teacher-home h1", "Classes"), "teacher home");
 @@ 1036 1 1 @@
   await go("#/t"); await waitFor(() => byText(".teacher-home h1", "Classes"), "teacher home");
-@@ 1085 0 512 @@
+@@ 1085 0 524 @@
 }
 
 console.log("9j. mixed sets, release boundaries, correction follow-up and day-three reading");
@@ -2960,6 +2963,9 @@ console.log("9j. mixed sets, release boundaries, correction follow-up and day-th
     const attempt = (value, days) => ({ mode: "practice", uid: learner.uid, email: learner.email, title: "Practice",
       responses: { [id]: value }, questionIds: [id], submittedAt: stamp(days), score: Number(value === key), total: 1 });
     fake.store.set("attempts/mix_old", attempt(other, 8));
+    const focusRedo = (await api.myProgress({ path: true })).reviewFocus;
+    ok(focusRedo && focusRedo.count === 1 && !focusRedo.revisit && q.chapters.map(String).includes(focusRedo.chapter),
+      "Learn suggests a short retry from an eligible chapter");
     const recentCorrection = attempt(key, 1);
     fake.store.set("attempts/mix_correct", recentCorrection);
     const previewReview = () => api.startMistakes({ preview: true, includePractice: true });
@@ -2973,13 +2979,17 @@ console.log("9j. mixed sets, release boundaries, correction follow-up and day-th
     const due = await api.startMistakes({ preview: true });
     ok(due.revisit === 1 && due.available === 0, "corrected question waits in review, separate from mistakes");
     ok((await api.myProgress({})).revisit === due.revisit, "results also offer the delayed review");
-    const check = await api.startMistakes({ revisit: true });
+    const recall = (await api.myProgress({ path: true })).reviewFocus;
+    ok(recall?.revisit && recall.count === 1 && q.chapters.map(String).includes(recall.chapter)
+      && Object.keys(recall).length === 3, "Learn offers a due review without exposing a key or question ID");
+    const check = await api.startMistakes(recall);
     ok(check.questionIds.length === 1 && check.questionIds[0] === id, "delayed review gives the original correction");
     const locked = "classes/mixed/assignments/private";
     fake.store.set(locked, { questionIds: [id], reveal: "manual", dueAt: stamp(1) });
     const absent = await api.startMistakes({ preview: true });
     const choices = await api.startPractice({ scopes, count: 20 });
     ok(absent.revisit === 0 && (await api.myProgress({})).revisit === 0 && !choices.questionIds.includes(id), "an expired but unreleased manual assignment is excluded from both pools");
+    ok(!(await api.myProgress({ path: true })).reviewFocus, "held questions also leave the Learn suggestion");
     const dueCorrection = fake.store.get("attempts/mix_correct");
     fake.store.set("attempts/mix_correct", recentCorrection);
     ok(!(await previewReview()).nextReviewAt && !(await api.myProgress({})).nextReviewAt,
@@ -3026,7 +3036,12 @@ console.log("9j. mixed sets, release boundaries, correction follow-up and day-th
     }
     Date.now = () => monday + 2 * 86400000;
     const cardId = explain.cards[0].id;
-    fake.store.set("explainProgress/" + learner.uid, { today: { cardId }, read: { [cardId]: true } });
+    const reading = { today: { date: "2026-11-17", cardId }, read: { [cardId]: true } };
+    fake.store.set("explainProgress/" + learner.uid, reading);
+    const expired = await api.explainRead({ cardId });
+    ok(expired.reason === "not-card-of-the-day" && expired.points === 0 && reading.read[cardId],
+      "a saved reading from yesterday cannot collect the new school day's credit");
+    reading.today.date = "2026-11-18";
     const credits = await Promise.all([api.explainRead({ cardId }), api.explainRead({ cardId })]);
     const reward = credits.find(r => r.points > 0);
     ok(reward?.points === 300 && credits.filter(r => r.points === 0).length === 1,
@@ -3431,7 +3446,7 @@ ok(!$(".x-answer").open && !fake.store.get("explainProgress/s1").read[first.id],
 $(".x-answer summary").click();
 ok($(".x-answer").open && !fake.store.get("explainProgress/s1").read[first.id] && $(".x-practice"), "checking the answer can lead to practice but does not mark the card read");
 ok(byText(".xsec h2", "Marking-scheme answer") && byText(".xsec h2", "Points to note") && !byText(".xsec h2", "Teaching notes") && byText(".xsec h2", "Examiners"), "card shows all sections");
-@@ 1147 2 12 @@
+@@ 1147 2 17 @@
 {
   const credit = api.explainRead;
   try {
@@ -3441,13 +3456,19 @@ ok(byText(".xsec h2", "Marking-scheme answer") && byText(".xsec h2", "Points to 
     ok(byText("button", "Read · Undo") && fake.store.get("explainProgress/s1").read[first.id],
       "an interrupted award keeps the read mark and offers to check points");
   } finally { api.explainRead = credit; }
-  byText("button", "Check points").click();
 }
+// This case retries on the same school day, even if the suite straddles midnight.
+const readingClock = Timestamp.now;
+const readingDate = fake.store.get("explainProgress/s1").today.date;
+Timestamp.now = () => Timestamp.fromMillis(Date.parse(readingDate + "T23:59:59+08:00"));
+try {
+byText("button", "Check points").click();
 await waitFor(() => byText("button", "Read · Undo"), "marked");
 @@ 1153 0 2 @@
 await waitFor(() => $(".chip-pts")?.textContent.endsWith(` · ${lbAll.pts} pts`), "reading points in navigation");
 ok($(".chip-pts").textContent.startsWith("4A · "), "reading credit updates the points beside the class without reopening Home");
-@@ 1155 0 25 @@
+@@ 1155 0 26 @@
+} finally { Timestamp.now = readingClock; }
 $(".x-practice").click();
 await waitFor(() => $(".quiz-active .x-back"), "short practice from reading");
 ok($(".x-back").hash === "#/explain/" + first.id && $$(".quiz-active .qcard").length > 0 &&

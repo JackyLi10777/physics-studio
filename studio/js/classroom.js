@@ -23,7 +23,8 @@ export function lessonPlan({ items, submitted, canDiscuss, restriction, showQues
     const distractors = keys.filter((k) => k !== answer && counts[k]).sort((a, b) => counts[b] - counts[a]);
     const top = distractors.filter((key) => counts[key] === counts[distractors[0]]);
     const frequent = valid && top.length ? `${top.join(" / ")} · ${counts[top[0]]}${top.length > 1 ? " each" : ""}` : "—";
-    return { ...item, keys, blank, requests, reported, valid, wrong, frequent };
+    return { ...item, keys, blank, requests, reported, valid, wrong, frequent,
+      common: valid && top.length === 1 && counts[top[0]] >= 2 ? top[0] : null };
   }).sort((a, b) => Number(b.valid) - Number(a.valid) || b.wrong - a.wrong || b.blank - a.blank
     || (b.requests || 0) - (a.requests || 0) || a.number - b.number);
 
@@ -241,10 +242,13 @@ export function lessonPlan({ items, submitted, canDiscuss, restriction, showQues
     const draft = el("button", { class: "btn", type: "button",
       onclick: () => prepareDraft([q], draft, overview, status) }, "Set a follow-up");
     const review = el("button", { class: "linkbtn", type: "button", "aria-haspopup": "dialog",
-      onclick: e => showQuestion(number, e.currentTarget, !!row.reported) },
-      row.reported ? "Check report" : "View details");
+      onclick: e => showQuestion(number, e.currentTarget, !!(row.reported || row.requests)) },
+      row.reported ? "Check report" : row.requests ? `${row.requests} open ${row.requests === 1 ? "request" : "requests"}` : "View details");
     detail.replaceChildren(
       el("header", {}, [el("h2", { tabindex: -1 }, "Q" + number + " · " + concept(row)), review]),
+      row.common && !row.reported ? el("p", { class: "response-pattern" }, [
+        el("strong", {}, `${counts[row.common]} of ${submitted} chose ${row.common}`), " · Correct answer " + answer,
+      ]) : "",
       sample, chart,
       !valid ? el("p", { class: "error" }, "Answer unavailable") : "",
       restriction ? el("p", { class: "muted discussion-restriction" }, "Question only · " + restriction) : "",
@@ -259,7 +263,8 @@ export function lessonPlan({ items, submitted, canDiscuss, restriction, showQues
       inspect(r, i);
       if (window.matchMedia?.("(max-width: 950px)").matches) detail.scrollIntoView({ block: "start" });
     } }, [
-      el("span", {}, "Q" + r.number), el("span", {}, [concept(r), r.reported ? el("small", {}, "Check report") : null]),
+      el("span", {}, "Q" + r.number), el("span", {}, [concept(r), r.reported ? el("small", {}, "Check report")
+        : r.requests ? el("small", { class: "open-requests" }, `${r.requests} ${r.requests === 1 ? "request" : "requests"}`) : null]),
       el("strong", {}, r.valid ? (r.counts[r.answer] || 0) + " / " + submitted : "—"),
     ]));
   });

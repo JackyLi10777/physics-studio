@@ -92,6 +92,11 @@ const server=http.createServer(async(req,res)=>{
  if(/^\/js\/[^/]+\.js$/.test(path)){
   content=content.toString().replace(/https:\/\/www.gstatic.com\/firebasejs\/[^/]+\/firebase-[\w-]+\.js/g,'/bridge.mjs');
  }
+ // The two roles share the same static build. Never reuse a page, RPC or question figure.
+ if (/^\/(icons|math|js\/vendor)\//.test(path) ||
+     (/^\/(js|css)\//.test(path) && url.searchParams.has('v'))) {
+  res.setHeader('Cache-Control','private, max-age=300');
+ }
  res.writeHead(200,{'Content-Type':type});res.end(content);
  } catch (err) {
   console.error(err.message);

@@ -149,3 +149,21 @@
 .study-daily .btn:hover { text-decoration: underline; }
 .student-home .points-panel h2 { display: inline; font: inherit; }
 .student-home .pt-item { padding-left: 0; background: transparent; }
+
+[data-view=student] .results-page .history tbody a { color:var(--accent); display:block; padding-block:.5rem; margin-block:-.5rem; }
+
+/* At high text zoom give each chapter the full line above its two measures. */
+[data-view=student] .results-page { container: student-results / inline-size; }
+@container student-results (max-width: 16rem) {
+  .results-page .statgrid { grid-template-columns: 1fr; }
+  .results-page .statcard :is(.statval, .statlabel) { display:inline; margin-right:.35rem; }
+  .results-page .areas, .results-page .areas :is(thead,tbody) { display:block; }
+  .results-page .areas tr { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); border-bottom:1px solid var(--line); }
+  .results-page .areas.grid tr > :is(th,td) { width:auto; height:auto; border:0; padding:.24rem .15rem; text-align:center; }
+  .results-page .areas tr > th:first-child { grid-column:1/-1; text-align:left; }
+  .results-page .areas thead tr > th:first-child { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); }
+  .results-page .areas tbody tr:has(input) td:last-child { padding-right:.15rem; }
+  .results-page .areas meter { margin-inline:auto; }
+  .results-page .areas label { gap:.36rem; min-height:1.75rem; }
+  .results-page .chapter-actions :is(button,select) { flex-basis:100%; }
+}

@@ -680,12 +680,31 @@ exports.handleFeedback = onCall(async request => {
   const { attempts: atts, visible, awaiting } = await visibleHistory(user.uid);
   const out = { awaiting, sets: atts.length, practice: 0, mistakes: 0, assignments: 0, week: 0, hidden: atts.length - visible.length, answered: 0, correct: 0,
                 byBook: [], byChapter: [], completedChapters: [], wrongNow: 0, revisit: 0, lastAt: atts.length ? tms(atts[atts.length - 1].submittedAt) : null };
-@@ 777 5 20 @@
+@@ 777 5 17 @@
   }
   const path = request.data?.path === true;
   if (!visible.length && !path) return out;
   const { answers, ix, latest, waiting, due, nextReviewAt, available } = await reviewPool(user, visible, { includeProgress: true, path });
   if (available) out.availableByChapter = Object.fromEntries(available);
+  // One short suggestion on Learn, drawn from the same released, eligible
+  // questions as startMistakes. Only chapter and count leave the server.
+  if (path && (due.length || waiting.length)) {
+    const revisit = due.length > 0;
+    const groups = new Map();
+    for (const id of revisit ? due : waiting) {
+      for (const chapter of new Set((ix[id].c || []).map(String))) {
+        const time = latest.get(id).at || 0;
+        const prior = groups.get(chapter);
+        groups.set(chapter, { chapter, count: (prior?.count || 0) + 1,
+          at: (revisit ? Math.min : Math.max)(prior?.at ?? time, time) });
+      }
+@@ 783 1 5 @@
+    // Revisit the oldest correction first. Otherwise practise the chapter
+    // with the most outstanding mistakes, preferring recent work on ties.
+    const focus = [...groups.values()].sort((a,b) => revisit
+      ? a.at - b.at || b.count - a.count : b.count - a.count || b.at - a.at)[0];
+    if (focus) out.reviewFocus = { chapter: focus.chapter, count: Math.min(3, focus.count), revisit };
+@@ 785 11 16 @@
   // Results already reads this student's released history. Share only the
   // change in counts, never the question IDs, responses or answer keys.
   if (request.data?.results === true) {
@@ -701,8 +720,8 @@ exports.handleFeedback = onCall(async request => {
       if (corrected || available < missed.length) out.corrections.push({
         attemptId: a.id, submittedAt: tms(a.submittedAt), corrected, available,
       });
-@@ 783 1 0 @@
-@@ 785 13 4 @@
+    }
+@@ 797 1 4 @@
   out.wrongNow = waiting.length;
   out.revisit = due.length;
   if (nextReviewAt) out.nextReviewAt = nextReviewAt;
