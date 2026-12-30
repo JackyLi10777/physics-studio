@@ -221,8 +221,20 @@ function practise() {
   },"btn flag",{"aria-pressed":String(q.flag)});
   const summary=btn("Check sheet",()=>{
     const blanks = sheet.filter(x=>!x.choice).length;
-    const message = blanks ? blanks+" unanswered · "+flagged()+" unsure" : "All answered · "+flagged()+" unsure";
-    const dialog=modal("Submit this sheet?",[el("p",{},message),
+    const pending = el("div",{class:"pending"});
+    for (const [label, matches] of [["Unanswered", q=>!q.choice], ["Answered but unsure", q=>q.flag && q.choice]]) {
+      const group = el("div",{role:"group","aria-label":label});
+      sheet.forEach((item,i)=>{
+        if(!matches(item))return;
+        const text="Q"+(i+1)+(item.choice?" · "+item.choice:item.flag?" ?":"");
+        group.append(btn(text,()=>{dialog.close();jump(i);},"btn",{
+          "aria-label":"Question "+(i+1)+", "+item.topic+", "+(item.choice || "blank")+(item.flag?", unsure":"")
+        }));
+      });
+      if(group.childElementCount)pending.append(el("h3",{},label+" ("+group.childElementCount+")"),group);
+    }
+    if(!pending.childElementCount)pending.append(el("p",{},sheet.length===1?"Question answered.":"All "+sheet.length+" answered."));
+    const dialog=modal("Submit this sheet?",[pending,
       el("footer",{},[btn(blanks?"Go to first blank":"Keep editing",()=>{
         dialog.close(); if(blanks)jump(sheet.findIndex(x=>!x.choice));
       },"linkbtn"),btn("Submit",()=>{
@@ -373,13 +385,15 @@ function teacher() {
 }
 function lab() {
   const panel=el("section");
+  const back = started && !submitted ? link("← Back to Q"+(index+1),"practise","linkbtn lab-return") : null;
+  if(back) main.append(back);
   main.append(header("Time of flight",[
     [".flight-pair label","Change the speed","Drag the slider to compare launch speeds."],
     [".flight-playback","Freeze a moment","Scrub the timeline or use the arrow keys."],
     [".flight-working","Check the calculation","The working follows the instant you selected."]
   ]),el("div",{class:"columns"},[panel,
     el("section",{class:"side"},[el("h2",{},"Horizontal launch"),el("p",{},"Both balls start at the same height. Change the speed of B and watch the time column."),
-      link(submitted?"Back to review":"Open answer sheet",submitted?"review":"practise","btn wide")])]));
+      !back && link(submitted?"Back to review":"Open answer sheet",submitted?"review":"practise","btn wide")])]));
   dispose=pairLab(panel,labState);
 }
 let timeout;

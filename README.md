@@ -12,8 +12,8 @@ Extract the ZIP and open **index.html** in a browser. No install, login or serve
 
 1. Open **Lab**. Drag the time slider halfway, change ball B’s speed and open **Show calculation**. Compare the two times and distances at the same instant.
 2. In **Learn → Mix topics**, select topics across units. Each topic adds a row to the answer sheet. Use your own printed worksheet, or attach a non-sensitive image in **Teacher**.
-3. In **Teacher**, use **Add image** for the question and **Add solution** for the original working. Both are optional. Set a key and change a question number. Try the sheet as a student. Mark a choice **Unsure**, visit the lab and come back.
-4. **Check sheet** lets you jump to the first blank. Submit, return to **Teacher**, then **Release answers**. In **Review**, turn on **Needs another look**. A correct answer you flagged still appears. Expand a row marked **Solution** to compare the original working with the question.
+3. In **Teacher**, use **Add image** for the question and **Add solution** for the original working. Both are optional. Set a key and change a question number. Try the sheet as a student. Mark a choice **Unsure**, visit the lab and use **Back to Q…** to return with the same choice.
+4. **Check sheet** lets you jump to any blank or unsure answer by number. Submit, return to **Teacher**, then **Release answers**. In **Review**, turn on **Needs another look**. A correct answer you flagged still appears. Expand a row marked **Solution** to compare the original working with the question.
 
 <p>
   <img width="30%" alt="Selecting topics across units" src="docs/topics.png">

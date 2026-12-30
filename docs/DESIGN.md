@@ -10,6 +10,8 @@ In `studio.js`, the sheet is an ordered list of objects. The topic, question and
 
 ## Confidence and correctness answer different questions
 
+Before submission the numbered buttons lead back to the paper. A flagged blank appears once under Unanswered with a question mark. This list uses only the student's choices and flags.
+
 An unsure mark belongs to the student. A key belongs to the worksheet. Review includes blanks and unsure marks before release, then adds mistakes. The student view only shows attached solutions after release. A teacher can share the working without a letter key. Only keyed rows count towards the score. A second attempt keeps the worksheet and clears responses.
 
 ## One clock, two paths

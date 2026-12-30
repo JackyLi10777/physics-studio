@@ -94,12 +94,18 @@ progress::-webkit-progress-value{background:var(--accent)}
 .lab-link{gap:.75rem;font-weight:900;padding:.55rem .5rem}
 dialog:not(.tour-layer){background:var(--card);color:var(--fg);padding:1.3rem;border:1px solid var(--line);border-radius:1.2rem;width:min(28rem,94vw);max-height:90dvh}
 dialog::backdrop{background:#081b3f99}
-dialog:has(.mix-list)[open]{display:flex;flex-direction:column}
+dialog:has(.pending)[open],dialog:has(.mix-list)[open]{display:flex;flex-direction:column}
 .mix-list{overflow:auto;overscroll-behavior:contain;margin-block:.5rem;padding:.25rem .5rem}
 .mix-list h3{font-size:1rem;margin:.65rem 0;color:var(--muted)}
 .mix-list label,.toggle{display:flex;align-items:center;gap:.7rem;cursor:pointer;min-height:44px}
 input[type=checkbox]{width:1.25rem;height:1.25rem}
 footer{padding-top:1rem;border-top:1px solid var(--line)}
+.pending{overflow:auto;overscroll-behavior:contain;padding:.4rem;margin:.5rem -.4rem}
+.pending h3{font-size:1rem;margin:.35rem 0 .55rem;color:var(--muted)}
+.pending [role=group]{display:flex;gap:.5rem;flex-wrap:wrap;margin-bottom:.9rem}
+.pending .btn{padding-inline:.65rem;font-variant-numeric:tabular-nums}
+.pending+footer{flex-wrap:wrap}
+.lab-return{margin-bottom:.4rem}
 .working .between,.legend{color:var(--muted)}
 .working{scroll-margin-top:1rem}
 .working .inline{text-decoration:underline;text-underline-offset:.18em;min-height:44px}

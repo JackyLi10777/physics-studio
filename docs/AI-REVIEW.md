@@ -10,7 +10,7 @@ Read the host project's instructions first. Use the comparison table in docs/DES
 Try these journeys in the standalone demo and, where permitted, the host's local test mode. Use only non-sensitive test material. Never paste school content, keys or personal data into a prompt or external tool.
 1. Mix topics from two units. Return to the picker without losing the selection.
 2. Attach two non-sensitive test images as a question and a solution. Move the row. Check that both images, selection and key still belong to the same item.
-3. Flag an answer as unsure, visit the lab, then resume on the same question.
+3. Flag an answer as unsure, visit the lab, then use the numbered return link. Open Check sheet and jump directly to that unsure answer. Confirm the choice remains editable.
 4. Submit with a blank. Compare the review before and after release. Include an unsure answer that was correct. Check that the solution appears in the student view only after release.
 5. On a narrow phone, select enough topics to scroll. Jump from the last number on the answer sheet to its question, then use “add an image in Teacher”. Verify the matching row is visible and focused. Try keyboard navigation, dark mode and reduced motion. Close a tour halfway through.
 
