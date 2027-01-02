@@ -115,6 +115,14 @@
   .answer-choices:has(.answer-picture + .answer-picture) { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:1rem; }
 }
 .answer-picture { grid-template-columns:auto 1fr; align-content:start; }
+/* Keep the first lines of reasoning near the answer on narrow phones. */
+@container (max-width: 21rem) {
+  .answer-banner { padding-left:.8rem; margin:.5rem 0; }
+  .answer-banner h2 { font-size:1.3rem; }
+  .answer-banner .physics-guide { flex:0 0 3.65rem; margin-top:0; }
+  .answer-line { padding-block:.25rem; }
+  .given-solution { margin-top:0; }
+}
 @container (max-width: 30rem) {
   .answer-line { grid-template-columns:auto 1fr; }
   .answer-line > div { grid-column:2; }

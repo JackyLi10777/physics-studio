@@ -614,9 +614,16 @@ export async function runQuiz(cfg, opening) {
       toggleMap(false);
       counter.focus();
     }
-@@ 36 2 1 @@
-  page.addEventListener("click", e => { if (!bar.contains(e.target) && !map.hidden) toggleMap(false); });
-@@ 39 3 297 @@
+@@ 36 2 8 @@
+  function dismissOutsideMap(e) {
+    if (!map.hidden && !bar.contains(e.target)) toggleMap(false);
+  }
+  page.addEventListener("click", dismissOutsideMap);
+  page.addEventListener("focusin", e => {
+    // Tab back to the paper restores Check. A tap must finish before the bar moves.
+    if (!map.hidden && e.target.matches(":focus-visible")) dismissOutsideMap(e);
+  });
+@@ 39 3 302 @@
   function remember(i, answered = false) {
     if (submitBtn.disabled || list.inert || !current()) return;
     if (issueQuestion !== null && issueQuestion !== i) issue.hidden = true;
@@ -662,6 +669,8 @@ export async function runQuiz(cfg, opening) {
     const step = e.key === "ArrowDown" ? 1 : e.key === "ArrowUp" ? -1 : 0;
     if (!step || !e.target.matches(".opt, .qcard")) return;
     const card = e.target.closest(".qcard");
+    // Once checked, let the student scroll the solution with the arrow keys.
+    if (card.classList.contains("choice-locked")) return;
     const options = [...card.querySelectorAll(".opt")];
     const option = options[options.indexOf(e.target) + step];
     if (option) {
@@ -739,6 +748,9 @@ export async function runQuiz(cfg, opening) {
   function lockChoice(i, choice, answer, pending = false) {
     const card = list.children[i];
     card.classList.add("choice-locked");
+    const outcome = pending ? "Check pending" : !answer ? "Checked" :
+      answer === choice ? "Correct" : "Correct answer " + answer;
+    card.setAttribute("aria-label", `Question ${i + 1} of ${questions.length}. You chose ${choice}. ${outcome}.`);
     card.querySelector(".clear-choice")?.remove();
     let status = card.querySelector(".answer-lock");
     if (!status) {
