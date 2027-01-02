@@ -66,6 +66,7 @@ export function practiceDrafts(uid) {
       untouched: draft.untouched, position: draft.position, flagged: draft.flagged.length, temporary: draft.temporary,
       readingId: draft.origin?.reading?.uid === uid ? draft.origin.reading.id : undefined,
       lab: draft.origin?.experiment?.uid === uid ? draft.origin.experiment.slug : undefined,
+      checkTopic: draft.origin?.redoPicker?.checkTopic,
       followUpSource: draft.origin?.fromQuestion,
       retrySource: draft.origin?.retryReturn?.reviewPosition, retryIds: draft.retryIds };
   }).filter(d => d.total && /^[\w-]+$/.test(d.id)).sort((a, b) => b.saved - a.saved);

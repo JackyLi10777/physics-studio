@@ -232,7 +232,7 @@ async function pathSummary(user, recent) {
   entry.data = await api.myProgress({ path: true });
   entry.expires = Math.min(Date.now() + 60000, entry.data.nextReviewAt ?? Infinity);
   return entry.data;
-@@ 91 0 495 @@
+@@ 91 0 496 @@
   const assignments = el("section", { class: "panel study-work" }, loading("Checking assignments…"));
   const recent = el("div", {}, loading());
   let drafts = practiceDrafts(user.uid);
@@ -706,11 +706,12 @@ export function enterPractice(sessionId, kind, args, { reading, experiment, posi
   const picker = origin?.redoPicker;
   const queue = route === "#/history" ? origin?.results : origin?.resultsQueue;
   const fromReview = (picker?.uid === uid && route.startsWith("#/review/")) ||
-    (kind === "mistakes" && /^#\/practi[cs]e\/mistakes$/.test(route));
+    ((kind === "mistakes" || args.afterCorrection) && /^#\/practi[cs]e\/mistakes$/.test(route));
   const fromResults = queue?.uid === uid && (queue.id || queue.report || queue.queue);
   const fromPractise = /^#\/practi[cs]e$/.test(route) || origin?.fromPractise === uid;
   const list = fromResults ? { resultsQueue: queue } : fromReview ? { redoPicker: picker?.uid === uid ? picker : { uid } }
     : fromPractise ? { fromPractise: uid } : null;
+  if (list?.redoPicker) list.redoPicker = { ...list.redoPicker, checkTopic: args.afterCorrection ? args.subtopic : undefined };
   location.hash = `#/practice/${sessionId}`;
   if (args.fromAttempt) {
     // A redo goes back through the source paper before returning to the list.
@@ -991,7 +992,7 @@ async function showFlagged(user, host) {
         } catch {
           if (current === request) label.textContent = "Open to check release";
         }
-@@ 265 14 9 @@
+@@ 265 9 49 @@
       window.addEventListener("hashchange", () => window.clearTimeout(timer), { once: true });
       links.addEventListener("refresh-work", e => { if (e.detail === a.assignmentId) checkRelease(); });
       checkRelease();
@@ -1001,17 +1002,70 @@ async function showFlagged(user, host) {
       const link = [...links.querySelectorAll("a")].find(a => a.hash === "#/review/" + saved.attemptId);
       (link || links.querySelector("a")).focus();
     }
-@@ 280 6 4 @@
+  }
   if (failed) host.append(el("div", { role: "status" }, [
     "Some marked sets couldn’t load. ",
     el("button", { type: "button", class: "linkbtn", onclick: () => showFlagged(user, host) }, "Try again"),
   ]));
+}
+
+function showTransfer(uid, host, { next, recent }) {
+  const section = el("section", { class: "transfer", "aria-label": "After corrections" });
+  function link({ attemptId, number, time }, label, subtopic) {
+    const date = schoolDate(new Date(time), { day: "numeric", month: "short" });
+    return el("a", { href: "#/review/" + attemptId, title: fmtDate(time), "aria-label": label + " · " + date + " · " + subtopic + " · Q" + number,
+      onclick: e => {
+        if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+        e.preventDefault();
+        const picker = history.state?.redoPicker;
+        location.hash = e.currentTarget.hash;
+        history.replaceState({ redoPicker: { ...(picker?.uid === uid && picker), uid },
+          reviewPosition: { uid, attemptId, number, submittedAt: time } }, "");
+      },
+    }, label + " · " + date);
+  }
+  if (next && !practiceDrafts(uid).some(d => d.checkTopic === next.subtopic)) {
+    const { topic, subtopic, correction } = next;
+    const button = el("button", { type: "button", class: "btn", onclick: async () => {
+      button.disabled = true;
+      button.textContent = "Preparing…";
+      try {
+        await startReviewSet(button, "practice", { topic, subtopic, count: 1, afterCorrection: correction });
+      } catch (e) {
+        if (!button.isConnected || host.hidden) return;
+        if (/not-found$/.test(e?.code)) {
+          const message = el("span", { role: "status", tabindex: "-1" }, "This question is no longer available.");
+          button.replaceWith(message);
+          message.focus();
+        } else toast(practiceStartError(e), "error");
+      } finally {
+        button.disabled = false;
+        button.textContent = "Try a different question";
+        if (button.isConnected && !host.hidden && document.activeElement === document.body) button.focus();
+@@ 275 4 4 @@
+    } }, "Try a different question");
+    section.append(el("div", { class: "review-later" }, [
+      subjectIcon(subtopic), el("span", {}, [el("strong", {}, subtopic), link(correction, "Corrected", subtopic)]), button,
+    ]));
+@@ 280 6 12 @@
+  if (recent.length) {
+    const rows = el("div", { class: "transfer-log" }, el("strong", {}, "First try on a different question"));
+    const earlier = el("details", {}, el("summary", {}, "Earlier results"));
+    for (const [i, { subtopic, correction, attempt, outcome }] of recent.entries()) {
+      const label = { correct: "Correct", missed: "Incorrect", skipped: "Skipped" }[outcome];
+      (i ? earlier : rows).append(el("div", { class: "transfer-row" }, [el("span", {}, subtopic), link(correction, "Corrected", subtopic),
+        el("span", { "aria-hidden": "true" }, "→"), link(attempt, label, subtopic)]));
+    }
+    if (recent.length > 1) rows.append(earlier);
+    section.append(rows);
+  }
+  if (section.childElementCount) host.append(section);
 @@ 289 4 4 @@
 function mistakesPanel(uid, books, redo, later, chooseTopics, preview) {
   const saved = history.state?.redoPicker?.uid === uid ? history.state.redoPicker : null;
   const info = el("p", { class: "muted", role: "status", tabindex: "-1" });
   const countSel = el("select", { "aria-label": "Number of questions" });
-@@ 294 15 26 @@
+@@ 294 15 28 @@
   let mix;
   const choices = el("div", { class: "redo-choices" });
   const shortcut = el("div", { class: "redo-topics" });
@@ -1024,8 +1078,10 @@ function mistakesPanel(uid, books, redo, later, chooseTopics, preview) {
       text: "Pick chapters together, choose how many questions to redo and start here." },
     { target: () => row.querySelector(".practice-start"), title: "Redo mistakes",
       text: "Start a set from your selection. If you haven’t chosen any topics, you’ll practise across all of them." },
-    { target: () => later.querySelector(".review-later:has(button)"), title: "Review from memory",
+    { target: () => later.querySelector(":scope > .review-later:has(button)"), title: "Review from memory",
       text: "Try questions you corrected at least three days ago." },
+    { target: () => later.querySelector(".transfer .review-later"), title: "Apply the same idea",
+      text: "Try a different question on the same topic. Come back here to compare the two results." },
   ], "Tour");
   tour.hidden = true;
   const retry = el("button", { type: "button", class: "btn", onclick: () => load(true) }, "Try again");
@@ -1038,7 +1094,7 @@ function mistakesPanel(uid, books, redo, later, chooseTopics, preview) {
       if (!row.isConnected) return;
       if (/permission-denied$|unauthenticated$|resource-exhausted$/.test(e?.code)) info.textContent = errMsg(e);
       else info.replaceChildren("Couldn’t load your mistakes. ", retry);
-@@ 310 5 96 @@
+@@ 310 5 98 @@
     if (!row.isConnected) return;
     if (result) show(result);
     if (retrying && redo.getAttribute("aria-pressed") === "true" && document.activeElement === document.body)
@@ -1048,6 +1104,8 @@ function mistakesPanel(uid, books, redo, later, chooseTopics, preview) {
   function show(r) {
     const memory = memoryReview(r, later.firstElementChild);
     if (memory) later.append(memory);
+    if (r.transfer) showTransfer(uid, later, r.transfer);
+    tour.hidden = !later.querySelector("button");
     if (!r.available) { info.textContent = "No mistakes to redo right now."; return; }
     redo.append(el("span", {}, " (" + r.available + ")"));
     // Keep questions from older editions selectable even if a chapter has moved.
@@ -1152,7 +1210,7 @@ function mistakesPanel(uid, books, redo, later, chooseTopics, preview) {
   return el("div", { class: "panel mistakes", id: "redo-questions" }, [el("div", { class: "review-summary" }, [info, tour]), row, shortcut]);
 @@ 324 22 6 @@
 function practiceOptions(sd) {
-  const filters = { fromAttempt: sd.fromAttempt, retryIds: sd.retryIds, revisit: sd.revisit, previousIds: sd.previousIds, scopes: sd.scopes, excludeId: sd.excludeId, topic: sd.topic,
+  const filters = { afterCorrection: sd.afterCorrection, fromAttempt: sd.fromAttempt, retryIds: sd.retryIds, revisit: sd.revisit, previousIds: sd.previousIds, scopes: sd.scopes, excludeId: sd.excludeId, topic: sd.topic,
     chapter: sd.chapter, count: sd.requestedCount || sd.questionIds.length };
   if (sd.mode !== "mistakes") Object.assign(filters, { subtopic: sd.subtopic, skill: sd.skill, minLikes: sd.minLikes });
   return { kind: sd.mode === "mistakes" ? "mistakes" : "practice", available: sd.available,
@@ -1160,12 +1218,13 @@ function practiceOptions(sd) {
 @@ 348 10 2 @@
 function recentFirst(newest, earlier = []) {
   return [...new Set([...newest, ...earlier])].slice(0, 200);
-@@ 360 2 80 @@
+@@ 360 2 81 @@
 function continued(args, ids) {
   return { ...args, previousIds: recentFirst(ids.slice().reverse(), args.previousIds) };
 }
 
 function nextSet(opts, ids, sessionId) {
+  if (opts.args.afterCorrection) return null;
   if (opts.args.revisit) {
     if (!(opts.available > ids.length)) return { revisit: true };
     return { revisit: true, label: "Continue memory review",
@@ -1298,7 +1357,7 @@ async function loadPractice(user, sessionId, opening) {
     allTopics: opts.kind === "practice" && !opts.args.scopes?.length && !opts.args.topic &&
       !opts.args.chapter && !opts.args.subtopic && !opts.args.revisit && !opts.args.skill,
     title, questionIds: ids, practice: true, topicStatus, requestedCount: opts.args.count, scopes: opts.args.scopes, saveKey, next, student: !user.isTeacher,
-    origin, mixFrom, review: opts.kind === "mistakes" || !!origin?.fromQuestion,
+    origin, mixFrom, review: opts.kind === "mistakes" || !!origin?.fromQuestion || !!opts.args.afterCorrection,
     sessionId, checkedResponses, attemptId: "practice_" + sessionId,
     backHref: opts.args.fromAttempt ? "#/review/" + opts.args.fromAttempt : practiceBack(user),
     submit: responses => api.submitAnswers({ sessionId, responses }),

@@ -2875,7 +2875,7 @@ ok(csvName.endsWith(".csv"), "CSV export requests a file download");
   fake.setUser(T); await sleep(50); await go("#/t"); await waitFor(() => byText(".teacher-home h1", "Classes"), "teacher home");
 @@ 1036 1 1 @@
   await go("#/t"); await waitFor(() => byText(".teacher-home h1", "Classes"), "teacher home");
-@@ 1085 0 524 @@
+@@ 1085 0 560 @@
 }
 
 console.log("9j. mixed sets, release boundaries, correction follow-up and day-three reading");
@@ -2984,6 +2984,42 @@ console.log("9j. mixed sets, release boundaries, correction follow-up and day-th
     ok((await api.startMistakes({ revisit: true }).catch(e => e)).code === "not-found",
       "the displayed review time never lets the student start early");
     fake.store.set("attempts/mix_correct", attempt(key, 4));
+    // Two real fixture IDs with one shared tag. A second try at the original
+    // must not count as a first attempt at applying the idea elsewhere.
+    {
+      const partner = bundle.questions.find(item => item.id !== id && bundle.answers[item.id]).id;
+      const originalIndex = fake.store.get("meta/questionIndex");
+      const tag = { t: q.topic, c: q.chapters, s: ["Shared skill"] };
+      const index = { [id]: tag, [partner]: tag, unrelated: { ...tag, s: ["Another skill"] } };
+      const hold = "classes/mixed/assignments/hold-check";
+      fake.store.set("meta/questionIndex", { data: JSON.stringify(index) });
+      try {
+        const offer = (await previewReview()).transfer?.next;
+        ok(offer?.correction.attemptId === "mix_correct" && offer.subtopic === tag.s[0] &&
+          !offer.id && !offer.correct, "a correction offers an untried question without giving away a key or question ID");
+        const pick = { count: 1, topic: offer.topic, subtopic: offer.subtopic, afterCorrection: offer.correction };
+        fake.store.set(hold, { questionIds: [partner], reveal: "manual", dueAt: stamp(1) });
+        ok(!(await previewReview()).transfer && (await api.startPractice(pick).catch(e => e)).code === "not-found",
+          "a newly reserved question cancels a pending offer without widening to the chapter");
+        fake.store.delete(hold);
+        const started = await api.startPractice(pick);
+        ok(started.questionIds.join() === partner, "the different question excludes every earlier submission");
+        fake.store.set("attempts/recalled", attempt(key, 2));
+        ok((await previewReview()).transfer?.next?.correction.attemptId === "mix_correct",
+          "remembering the original still leaves an untried example");
+        fake.store.set("attempts/checked", { ...attempt(key, 1), questionIds: [partner], responses: { [partner]: bundle.answers[partner] } });
+        const compared = (await previewReview()).transfer;
+        ok(!compared.next && compared.recent[0]?.outcome === "correct" &&
+          compared.recent[0].attempt.attemptId === "checked" && compared.recent[0].correction.attemptId === "mix_correct" &&
+          (await api.startPractice(pick).catch(e => e)).code === "not-found",
+          "the first different question links both results and cannot be drawn again as untried");
+        fake.store.set(hold, { questionIds: [id], reveal: "manual", dueAt: stamp(1) });
+        ok(!(await previewReview()).transfer, "a reserved correction also leaves the comparison");
+      } finally {
+        fake.store.set("meta/questionIndex", originalIndex);
+        for (const name of [hold, "attempts/recalled", "attempts/checked"]) fake.store.delete(name);
+      }
+    }
     const due = await api.startMistakes({ preview: true });
     ok(due.revisit === 1 && due.available === 0, "corrected question waits in review, separate from mistakes");
     ok((await api.myProgress({})).revisit === due.revisit, "results also offer the delayed review");

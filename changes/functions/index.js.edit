@@ -190,7 +190,18 @@ async function questionIndex() {
 @@ 215 2 0 @@
 @@ 218 4 1 @@
   const ix = await questionIndex();
-@@ 232 0 1 @@
+@@ 232 0 12 @@
+  const correction = request.data?.afterCorrection;
+  if (correction) {
+    // Another set may have been submitted, reset or reserved since Review opened.
+    const prior = await db.collection("attempts").where("uid", "==", user.uid).select("questionIds", "submittedAt").get();
+    const source = prior.docs.find(d => d.id === correction.attemptId);
+    const id = source?.get("questionIds")?.[correction.number - 1];
+    if (!id || blocked.has(id) || source.get("submittedAt")?.toMillis() !== correction.time ||
+        !entries.some(e => e.id === id && e.topic === topic && e.subtopics.includes(subtopic)))
+      throw new HttpsError("not-found", "Reopen Review for your latest questions.");
+    prior.forEach(d => { for (const q of d.get("questionIds") || []) blocked.add(q); });
+  }
   const available = e => e.id !== excludeId && !blocked.has(e.id);
 @@ 237 2 1 @@
     .filter(available).map((e) => e.id);
@@ -213,13 +224,14 @@ async function questionIndex() {
   const title = practiceTitle(entries.filter(e => chosen.has(e.id)), { topic, subtopic, chapter, scopes, topicStatus: draw.topicStatus });
 @@ 248 1 1 @@
     uid: user.uid, email: user.email, mode: "practice", title,
-@@ 250 1 3 @@
+@@ 250 1 4 @@
+    ...(correction ? { afterCorrection: true } : {}),
     ...(previousIds.length ? { previousIds } : {}),
     ...(scopes.length ? { scopes } : {}), ...(typeof excludeId === "string" ? { excludeId } : {}),
     minLikes: minLikes || null, ...draw, requestedCount: count, submitted: false, createdAt: FieldValue.serverTimestamp(),
 @@ 252 1 1 @@
   return { sessionId: ref.id, ...draw, title };
-@@ 255 7 98 @@
+@@ 255 7 141 @@
 // Progress and redo must agree on which assignments have released their answers.
 // Fetch distinct assignments together instead of waiting on one read per result.
 async function visibleHistory(uid) {
@@ -236,6 +248,47 @@ async function visibleHistory(uid) {
     assignmentId: d.id, after: d.get("reveal") === "after_due" ? d.get("dueAt").toMillis() : null,
   }));
   return { attempts, visible: attempts.filter(a => a.mode !== "assignment" || !hidden.has(path(a))), awaiting };
+}
+
+// A correction and an unseen question are separate observations. Match the exact
+// book and subtopic, never a whole chapter. Keep the first try even after a redo.
+function afterCorrections(visible, answers, ix, eligible, untried) {
+  const seen = new Map(), pending = new Map(), results = [];
+  for (const a of visible) {
+    const time = a.submittedAt?.toMillis?.();
+    if (!Number.isFinite(time)) continue;
+    for (const [index, id] of (a.questionIds || []).entries()) {
+      if (!answers[id] || !eligible(id)) continue;
+      const right = a.responses?.[id] === answers[id];
+      const previous = seen.get(id);
+      seen.set(id, right);
+      const topic = ix[id].t;
+      if (!topic) continue;
+      const receipt = { attemptId: a.id, number: index + 1, time };
+      for (const subtopic of ix[id].s || []) {
+        if (!subtopic) continue;
+        const tag = JSON.stringify([topic, subtopic]);
+        const open = pending.get(tag);
+        if (previous === false && right) {
+          pending.set(tag, { topic, subtopic, correction: receipt, id });
+        } else if (open?.id === id && !right) {
+          pending.delete(tag);
+        } else if (open && time > open.correction.time && previous === undefined &&
+                   a.mode === "practice" && a.kind !== "mistakes" && (!a.checkTopic || a.checkTopic === subtopic)) {
+          results.push({ subtopic, correction: open.correction, attempt: receipt,
+            outcome: right ? "correct" : a.responses?.[id] ? "missed" : "skipped" });
+          pending.delete(tag);
+          break; // Count a shared question once.
+        }
+      }
+    }
+  }
+  let ready;
+  for (const [tag, item] of pending)
+    if (untried.has(tag) && (!ready || item.correction.time > ready.correction.time)) ready = item;
+  const next = ready && { topic: ready.topic, subtopic: ready.subtopic, correction: ready.correction };
+  const recent = results.slice(-3).reverse();
+  if (next || recent.length) return { ...(next && { next }), recent };
 }
 
 // Both My results and Practise use the same two queues. The most recent
@@ -294,18 +347,20 @@ async function reviewPool(user, visible, { includeProgress = false, path = false
   }
   // The picker needs the union of overlapping tags. Combine equal filter
   // values, without sending question IDs, answers or individual like totals.
-  let practiceGroups;
+  let practiceGroups, transfer;
   if (practice) {
-    const groups = new Map();
+    const groups = new Map(), untried = new Set();
     for (const [id, item] of Object.entries(ix)) {
       if (!eligible(id)) continue;
       const band = likes[id] >= 3 ? 3 : likes[id] >= 1 ? 1 : 0;
       const { t: topic, c: chapters = [], s: subtopics = [], k: skills = [] } = item;
+      if (!latest.has(id)) for (const s of subtopics) untried.add(JSON.stringify([topic, s]));
       const key = JSON.stringify([topic, chapters, subtopics, skills, band]);
       if (!groups.has(key)) groups.set(key, { topic, chapters, subtopics, skills, band, count: 0 });
       groups.get(key).count++;
     }
     practiceGroups = [...groups.values()];
+    transfer = afterCorrections(visible, answers, ix, eligible, untried);
   }
   // Offer the next time only after applying the same restrictions as a live draw.
   let nextReviewAt;
@@ -314,7 +369,7 @@ async function reviewPool(user, visible, { includeProgress = false, path = false
     const when = latest.get(id).at + interval;
     if (!nextReviewAt || when < nextReviewAt) nextReviewAt = when;
   }
-  return { answers, ix, latest, available, practiceGroups, nextReviewAt, waiting: wrong.filter(eligible), due: revisit.filter(eligible),
+  return { answers, ix, latest, available, practiceGroups, transfer, nextReviewAt, waiting: wrong.filter(eligible), due: revisit.filter(eligible),
     history: history.filter(eligible) };
 }
 
@@ -329,7 +384,7 @@ async function reviewPool(user, visible, { includeProgress = false, path = false
     throw new HttpsError("invalid-argument", "Choose up to 20 mistakes from one result.");
   const { visible } = await visibleHistory(user.uid);
   const scopes = data.preview ? [] : readScopes(data.scopes);
-  const { ix, waiting, due, practiceGroups, nextReviewAt, history = [] } = await reviewPool(user, visible, {
+  const { ix, waiting, due, practiceGroups, transfer, nextReviewAt, history = [] } = await reviewPool(user, visible, {
     fromAttempt: data.fromAttempt, practice: data.preview === true && data.includePractice === true,
     recent: scopes.length > 1 && !data.fromAttempt && !data.revisit ? data.previousIds : undefined,
   });
@@ -350,7 +405,7 @@ async function reviewPool(user, visible, { includeProgress = false, path = false
       groups.get(key).count++;
     }
     return { available: waiting.length, revisit: due.length, byTopic, byChapter, groups: [...groups.values()],
-      ...(nextReviewAt && { nextReviewAt }), ...(practiceGroups && { practiceGroups }) };
+      ...(nextReviewAt && { nextReviewAt }), ...(practiceGroups && { practiceGroups }), ...(transfer && { transfer }) };
   }
   let pool = data.revisit === true ? due : waiting;
   // The selection can only narrow the owner's currently eligible mistakes.
@@ -426,7 +481,7 @@ exports.checkAnswer = onCall(async (request) => {
   if (!sessionId && !(classId && assignmentId))
     throw new HttpsError("invalid-argument", "Missing sessionId or classId/assignmentId.");
   const attemptRef = db.doc(sessionId ? `attempts/practice_${sessionId}` : `attempts/${assignmentId}_${user.uid}`);
-@@ 335 17 33 @@
+@@ 335 17 35 @@
   // A teacher may have assigned an item or changed the release rule while
   // the quiz was open. Read those rules with the receipt, even on a retry.
   const { meta, submittedAt, result, reveal, revealMode, answers, solutions, checked } = await db.runTransaction(async tx => {
@@ -445,6 +500,8 @@ exports.checkAnswer = onCall(async (request) => {
         "This set now overlaps with an assignment. Return to this tab after the deadline and answer release to submit it.");
       meta = { mode: "practice", sessionId,
         title: s.get("title") || (s.get("topic") ? `Practice: ${s.get("topic")}` : "Practice: mixed topics") };
+      // A question can cover several subtopics. Credit the one chosen on Review.
+      if (s.get("afterCorrection")) meta.checkTopic = s.get("subtopic");
       const chapters = issuedChapters(s.get("chapter"), s.get("scopes"), s.get("topicStatus"));
       if (s.get("mode") === "mistakes") meta.kind = "mistakes";
       else if (chapters?.length === 1) meta.chapter = chapters[0];
