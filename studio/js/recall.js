@@ -1,7 +1,7 @@
-import { api, auth } from "./fb.js?v=202612302233";
-import { el, typeset, errMsg } from "./ui.js?v=202612302233";
-import { getQuestions, renderQuestion } from "./questions.js?v=202612302233";
-import { reviewFlags } from "./drafts.js?v=202612302233";
+import { api, auth } from "./fb.js?v=202701022230";
+import { el, typeset, errMsg } from "./ui.js?v=202701022230";
+import { getQuestions, renderQuestion } from "./questions.js?v=202701022230";
+import { reviewFlags } from "./drafts.js?v=202701022230";
 
 // A private, ungraded pass over flags from one receipt. No new session,
 // answers, points or mistake history are written to the class.

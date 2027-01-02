@@ -1,4 +1,4 @@
-import { el, mount, toDate, dueLabel, fmtDate, schoolDate, hkDay, readDeadline, deadlineOrder, loading } from "./ui.js?v=202612302233";
+import { el, mount, toDate, dueLabel, fmtDate, schoolDate, hkDay, readDeadline, deadlineOrder, loading } from "./ui.js?v=202701022230";
 
 // Restore the assignment, even if its deadline or submission changed while it was open.
 export function rememberAssignment(page, user, inWork = false) {

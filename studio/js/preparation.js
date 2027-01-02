@@ -1,4 +1,4 @@
-import { el, hkDay } from "./ui.js?v=202612302233";
+import { el, hkDay } from "./ui.js?v=202701022230";
 
 // Only the teacher's inputs and question IDs belong in a tab draft. Resolve
 // questions from the active bank again when returning. Never cache answer keys.

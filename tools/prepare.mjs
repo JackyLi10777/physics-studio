@@ -24,7 +24,7 @@ async function getSources() {
     if (digest(data) === hash) files.set(name, data);
   }
   if (files.size === Object.keys(inputs).length) return files;
-  console.log('Preparing SYSS Physics Practice (' + revision.slice(0,7) + ') from github.com/syssch/physics …');
+  console.log('Preparing DSE Practice (' + revision.slice(0,7) + ') from github.com/syssch/physics …');
   const response = await fetch('https://codeload.github.com/syssch/physics/zip/' + revision,
     {signal:AbortSignal.timeout(45000)});
   if (!response.ok) throw new Error('GitHub returned HTTP ' + response.status + ' for the reference project.');
@@ -67,7 +67,7 @@ export async function prepare() {
       text = text.replaceAll(from,to).replaceAll(from.toUpperCase(),to.toUpperCase())
         .replaceAll(from.replaceAll('.','\\.'),to.replaceAll('.','\\.'));
     }
-    if (/^(?:js\/|css\/|index\.html)/.test(name)) text = text.replaceAll('?v=202611301530','?v=202612302233');
+    if (/^(?:js\/|css\/|index\.html)/.test(name)) text = text.replace(/\?v=20\d{10}\b/g,'?v=202701022230');
     const expected = inputs[name][1];
     if (expected) {
       text = edit(name,text);
@@ -77,6 +77,14 @@ export async function prepare() {
   }
   for (const dir of ['js','css']) cpSync(join(root,'studio',dir),join(runtime,dir),{recursive:true});
   cpSync(join(root,'assets'),join(runtime,'js/vendor'),{recursive:true});
+  // Keep headings, captions and buttons distinct on engines without variable font support.
+  const lettering = {inter:[400,500,600,700], 'plus-jakarta-sans':[700,800], 'jetbrains-mono':[600]};
+  for (const [name,weights] of Object.entries(lettering)) {
+    for (const weight of weights) {
+      const file = name + '-latin-' + weight + '-normal.woff2';
+      save('js/vendor/' + file,readFileSync(join(root,'node_modules/@fontsource',name,'files',file)));
+    }
+  }
   save('js/vendor/purify.min.js',readFileSync(join(root,'node_modules/dompurify/dist/purify.min.js')));
   save('js/config.js',readFileSync(join(root,'trial/config.js')));
   save('js/package.json','{"type":"module","private":true}');

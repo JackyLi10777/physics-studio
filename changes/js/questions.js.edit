@@ -1,18 +1,18 @@
 @@ 1 1 2 @@
-import { paperOptionColumns } from "./paper-layout.js?v=202612302233";
-import { db } from "./fb.js?v=202612302233";
+import { paperOptionColumns } from "./paper-layout.js?v=202701022230";
+import { db } from "./fb.js?v=202701022230";
 @@ 4 2 2 @@
-import { embeddedFigures, readingContent, wrapReadingTables, figureImg, solutionText } from "./figures.js?v=202612302233";
-import { el, chunk, scrollableTable, optionHeading } from "./ui.js?v=202612302233";
+import { embeddedFigures, readingContent, wrapReadingTables, figureImg, solutionText } from "./figures.js?v=202701022230";
+import { el, chunk, scrollableTable, optionHeading } from "./ui.js?v=202701022230";
 @@ 8 0 9 @@
-import { topicPicker, inScope } from "./topics.js?v=202612302233";
+import { topicPicker, inScope } from "./topics.js?v=202701022230";
 // Used by the picker and by the set itself, including after a reload.
 export function missingTopics(scopes, questions) {
   return (scopes || []).filter(s => !questions.some(q => inScope(q, s)))
     .map(s => s.chapter ? chapterShort(s.chapter) : s.topic || s.subtopic);
 }
 
-export { mixedSample } from "./topics.js?v=202612302233";
+export { mixedSample } from "./topics.js?v=202701022230";
 
 @@ 9 1 1 @@
 let bankReady;

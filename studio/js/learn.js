@@ -1,5 +1,5 @@
-import { el, svg, loading, errMsg } from "./ui.js?v=202612302233";
-import { subjectIcon } from "./subject-icon.js?v=202612302233";
+import { el, svg, loading, errMsg } from "./ui.js?v=202701022230";
+import { subjectIcon } from "./subject-icon.js?v=202701022230";
 
 const mascot = () => el("span", { class: "physics-guide path-mascot", "aria-hidden": "true" });
 const symbol = name => el("i", { class: "ti ti-" + name, "aria-hidden": "true" });

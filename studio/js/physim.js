@@ -1,4 +1,4 @@
-import { el } from "./ui.js?v=202612302233";
+import { el } from "./ui.js?v=202701022230";
 
 // Public destinations in the school's PhySim index. Only the chapter mapping
 // is local. Junior Science entries have no HKDSE chapter.

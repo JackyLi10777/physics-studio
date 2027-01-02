@@ -1,16 +1,16 @@
 @@ 1 3 7 @@
-import { el, svg, mount, toast, errMsg, fmtDate, schoolDate, typeset, scrollableTable, optionHeading } from "./ui.js?v=202612302233";
-import { readingForAnswers, revealReading } from "./explain.js?v=202612302233";
-import { embeddedFigures, questionFigureLinks, solutionText } from "./figures.js?v=202612302233";
-import { tourButton } from "./tour.js?v=202612302233";
-import { getQuestions, renderQuestion, sourceLabel, subtopicLabel, chapterShort, chapterName, missingTopics } from "./questions.js?v=202612302233";
-import { attachFeedbackBars, openReports } from "./feedback.js?v=202612302233";
-import { inScope } from "./topics.js?v=202612302233";
+import { el, svg, mount, toast, errMsg, fmtDate, schoolDate, typeset, scrollableTable, optionHeading } from "./ui.js?v=202701022230";
+import { readingForAnswers, revealReading } from "./explain.js?v=202701022230";
+import { embeddedFigures, questionFigureLinks, solutionText } from "./figures.js?v=202701022230";
+import { tourButton } from "./tour.js?v=202701022230";
+import { getQuestions, renderQuestion, sourceLabel, subtopicLabel, chapterShort, chapterName, missingTopics } from "./questions.js?v=202701022230";
+import { attachFeedbackBars, openReports } from "./feedback.js?v=202701022230";
+import { inScope } from "./topics.js?v=202701022230";
 @@ 5 0 4 @@
-import { updateChrome } from "./chrome.js?v=202612302233";
-import { auth, api } from "./fb.js?v=202612302233";
-import { practiceDrafts, quizDraft, saveQuizDraft, reviewFlags, saveReviewFlags } from "./drafts.js?v=202612302233";
-import { inquiryButton, followUp, linkedExperiment, practiceExperiment } from "./inquiry.js?v=202612302233";
+import { updateChrome } from "./chrome.js?v=202701022230";
+import { auth, api } from "./fb.js?v=202701022230";
+import { practiceDrafts, quizDraft, saveQuizDraft, reviewFlags, saveReviewFlags } from "./drafts.js?v=202701022230";
+import { inquiryButton, followUp, linkedExperiment, practiceExperiment } from "./inquiry.js?v=202701022230";
 @@ 6 6 360 @@
 function jumpTo(card) {
   card.focus({ preventScroll: true });
@@ -1455,7 +1455,7 @@ export function showReview({ uid, user, justSubmitted, title, questions, respons
   const previousIds = result.questionIds || questions.map(q => q.id);
   async function reopenResult(event) {
     const button = event.currentTarget;
-    const { reviewView } = await import("./student.js?v=202612302233");
+    const { reviewView } = await import("./student.js?v=202701022230");
     if (button.isConnected && location.hash === route && auth.currentUser?.uid === uid) await reviewView(user, result.attemptId);
   }
 @@ 73 3 73 @@
@@ -1648,7 +1648,7 @@ export function showReview({ uid, user, justSubmitted, title, questions, respons
       const drafts = followUps.get(q.id);
       if (drafts && result.answers[q.id]) {
         const resume = draft => draft && (async () => {
-          const { enterPractice } = await import("./student.js?v=202612302233");
+          const { enterPractice } = await import("./student.js?v=202701022230");
           if (active()) enterPractice(draft.id, "practice", {}, context);
         });
         context.resume = resume(drafts[0]);
@@ -1722,7 +1722,7 @@ export function showReview({ uid, user, justSubmitted, title, questions, respons
   const drafts = redo ? unfinished.filter(d => d.retrySource?.attemptId === result.attemptId &&
     d.retrySource.submittedAt === result.submittedAt && Array.isArray(d.retryIds) && d.retryIds.length) : [];
   async function retry(retryIds, active, resumeId) {
-    const { startSet, enterPractice } = await import("./student.js?v=202612302233");
+    const { startSet, enterPractice } = await import("./student.js?v=202701022230");
     if (!active() || auth.currentUser?.uid !== uid) return;
     const options = { position: () => ({ uid, attemptId: result.attemptId, submittedAt: result.submittedAt, retry: true,
       ...rememberReview(retryIds?.length === 1 ? corrections.find(item => item.id === retryIds[0]) : null) }) };
@@ -1815,7 +1815,7 @@ export function showReview({ uid, user, justSubmitted, title, questions, respons
     const action = trigger === continueTop && advance ? advance : next;
     try {
       if (trigger === continueTop && resumeMix) {
-        const { enterPractice } = await import("./student.js?v=202612302233");
+        const { enterPractice } = await import("./student.js?v=202701022230");
         if (active()) enterPractice(resumeMix.id, result.kind, {}, {});
       } else await action.run(active);
     }

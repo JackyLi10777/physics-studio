@@ -1,7 +1,7 @@
-import { el, beginView, toast, errMsg } from "./ui.js?v=202612302233";
-import { db } from "./fb.js?v=202612302233";
+import { el, beginView, toast, errMsg } from "./ui.js?v=202701022230";
+import { db } from "./fb.js?v=202701022230";
 import { doc, getDoc } from "https://www.gstatic.com/firebasejs/13.0.0/firebase-firestore.js";
-import { classKey, parseRoster, rosterOf, mergeRoster, listClasses, attachRoster, saveClasses, deleteClass } from "./roster.js?v=202612302233";
+import { classKey, parseRoster, rosterOf, mergeRoster, listClasses, attachRoster, saveClasses, deleteClass } from "./roster.js?v=202701022230";
 
 export const pasteLink = () => el("a", { href: "#/t/import-classes" }, "Paste class lists");
 

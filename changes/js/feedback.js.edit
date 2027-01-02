@@ -1,9 +1,9 @@
 @@ 4 1 1 @@
 import { collection, doc, getDoc, getDocs, getCountFromServer, query, where, orderBy, limit, documentId, Timestamp }
 @@ 6 3 3 @@
-import { el, beginView, toast, errMsg, fmtDate, chunk, typeset } from "./ui.js?v=202612302233";
-import { getQuestions, renderQuestion, questionSource, sourceLabel, getLikeCounts, setLikeCount } from "./questions.js?v=202612302233";
-import { attachRoster, attachRosters, studentLabel, rosterOf } from "./roster.js?v=202612302233";
+import { el, beginView, toast, errMsg, fmtDate, chunk, typeset } from "./ui.js?v=202701022230";
+import { getQuestions, renderQuestion, questionSource, sourceLabel, getLikeCounts, setLikeCount } from "./questions.js?v=202701022230";
+import { attachRoster, attachRosters, studentLabel, rosterOf } from "./roster.js?v=202701022230";
 @@ 21 0 3 @@
 // Missing documents and existing messages from before revisions are distinct.
 const revisionOf = f => f ? f.revision || "legacy" : null;
@@ -420,7 +420,7 @@ export async function feedbackView(user, scope) {
       const launch = el("button", { type: "button", class: "btn small fbk-present", onclick: async () => {
         launch.disabled = true;
         try {
-          const { presentFeedbackQuestion } = await import("./classroom.js?v=202612302233");
+          const { presentFeedbackQuestion } = await import("./classroom.js?v=202701022230");
           if (!launch.isConnected || auth.currentUser?.uid !== user.uid) return;
           const { answer, solution } = keyCache.get(q.id) || {};
           presentFeedbackQuestion({ q, number, answer, solution }, (qid, responses = false) =>

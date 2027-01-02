@@ -1,4 +1,4 @@
-import { svg } from "./ui.js?v=202612302233";
+import { svg } from "./ui.js?v=202701022230";
 
 // Small chapter and experiment illustrations. The accompanying title remains the label.
 export function subjectIcon(title, lab = "") {

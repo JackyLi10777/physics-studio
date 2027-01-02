@@ -1,12 +1,12 @@
-import { practiceDrafts } from "./drafts.js?v=202612302233";
-import { subjectIcon } from "./subject-icon.js?v=202612302233";
-import { chapterFilter } from "./topics.js?v=202612302233";
-import { simulationLink, simulations } from "./physim.js?v=202612302233";
-import { SYLLABUS } from "./syllabus.js?v=202612302233";
-import { chapterLimit, limitBooks } from "./forms.js?v=202612302233";
-import { getBooks } from "./questions.js?v=202612302233";
-import { el, beginView, errMsg, typeset } from "./ui.js?v=202612302233";
-import { optionalModule } from "./optional.js?v=202612302233";
+import { practiceDrafts } from "./drafts.js?v=202701022230";
+import { subjectIcon } from "./subject-icon.js?v=202701022230";
+import { chapterFilter } from "./topics.js?v=202701022230";
+import { simulationLink, simulations } from "./physim.js?v=202701022230";
+import { SYLLABUS } from "./syllabus.js?v=202701022230";
+import { chapterLimit, limitBooks } from "./forms.js?v=202701022230";
+import { getBooks } from "./questions.js?v=202701022230";
+import { el, beginView, errMsg, typeset } from "./ui.js?v=202701022230";
+import { optionalModule } from "./optional.js?v=202701022230";
 
 const optics = optionalModule("./optics.js", "opticsLab");
 // Index experiments by the published syllabus. Outbound links never include
@@ -136,7 +136,7 @@ export function followUp(q, status, { dialog, topic, previousIds, position, expe
     for (const button of buttons) button.disabled = true;
     status.hidden = true;
     try {
-      const { startSet } = await import("./student.js?v=202612302233");
+      const { startSet } = await import("./student.js?v=202701022230");
       if (!here()) return;
       const set = experiment ? { count: 1, ...scope } : { count: 1, ...scope, excludeId: q.id, previousIds };
       if (!experiment && scope.subtopic) {

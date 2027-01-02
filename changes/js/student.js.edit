@@ -1,19 +1,19 @@
 @@ 1 0 3 @@
-import { assignmentList, rememberAssignment, nextWorkChange } from "./assignments.js?v=202612302233";
-import { boardControls, teacherBoardPicker, pointsPanel, refreshPoints } from "./leaderboard.js?v=202612302233";
-import { tourButton } from "./tour.js?v=202612302233";
+import { assignmentList, rememberAssignment, nextWorkChange } from "./assignments.js?v=202701022230";
+import { boardControls, teacherBoardPicker, pointsPanel, refreshPoints } from "./leaderboard.js?v=202701022230";
+import { tourButton } from "./tour.js?v=202701022230";
 @@ 4 2 6 @@
-import { el, mount, loading, toast, errMsg, fmtDate, toDate, schoolDate, dueLabel, hkDay, deadlineOrder, rankCell, beginView } from "./ui.js?v=202612302233";
-import { getQuestions, questionSource, sourceLabel, chapterShort, chapterName, searchMatcher, getBooks, syllabusFilters, skillFilter } from "./questions.js?v=202612302233";
-import { chapterPath, featuredAssignment, quickPractice } from "./learn.js?v=202612302233";
-import { subjectIcon } from "./subject-icon.js?v=202612302233";
-import { configurePracticePicker, inScope, topicPicker } from "./topics.js?v=202612302233";
-import { quizDraft, practiceDrafts, saveQuizDraft, reconcileDraft, reviewFlags } from "./drafts.js?v=202612302233";
+import { el, mount, loading, toast, errMsg, fmtDate, toDate, schoolDate, dueLabel, hkDay, deadlineOrder, rankCell, beginView } from "./ui.js?v=202701022230";
+import { getQuestions, questionSource, sourceLabel, chapterShort, chapterName, searchMatcher, getBooks, syllabusFilters, skillFilter } from "./questions.js?v=202701022230";
+import { chapterPath, featuredAssignment, quickPractice } from "./learn.js?v=202701022230";
+import { subjectIcon } from "./subject-icon.js?v=202701022230";
+import { configurePracticePicker, inScope, topicPicker } from "./topics.js?v=202701022230";
+import { quizDraft, practiceDrafts, saveQuizDraft, reconcileDraft, reviewFlags } from "./drafts.js?v=202701022230";
 @@ 7 4 4 @@
-import { explainPanel, cardsFor, readStats, readingLink } from "./explain.js?v=202612302233";
-import { setStudentWork, updateChrome } from "./chrome.js?v=202612302233";
-import { latestTeacherUpdate, myReportsPanel } from "./feedback.js?v=202612302233";
-import { chapterLimit, limitBooks, limitText, studentClasses } from "./forms.js?v=202612302233";
+import { explainPanel, cardsFor, readStats, readingLink } from "./explain.js?v=202701022230";
+import { setStudentWork, updateChrome } from "./chrome.js?v=202701022230";
+import { latestTeacherUpdate, myReportsPanel } from "./feedback.js?v=202701022230";
+import { chapterLimit, limitBooks, limitText, studentClasses } from "./forms.js?v=202701022230";
 @@ 12 3 7 @@
 async function myAttempts(user, n) {
   const snap = await getDocs(query(collection(db, "attempts"), where("uid", "==", user.uid), orderBy("submittedAt", "desc"), limit(n)));
@@ -22,7 +22,7 @@ async function myAttempts(user, n) {
     reconcileDraft(user.uid, d.id, receipt);
     return { id: d.id, ...receipt };
   });
-@@ 17 3 203 @@
+@@ 17 3 20 @@
 // Assignment status must survive any number of later practice attempts. Keep the
 // two equality filters so we can use Firestore's built-in indexes and the owner rule.
 async function loadAssignments(user) {
@@ -43,8 +43,7 @@ async function loadAssignments(user) {
   const pending = rows.filter((a) => !a.result).sort(deadlineOrder());
   const submitted = rows.filter((a) => a.result).sort((a, b) => sent(b) - sent(a));
   return { classes, pending, submitted };
-}
-
+@@ 22 18 172 @@
 // Share the home and badge read, but never reuse a pre-submission snapshot.
 const loadingAssignments = new WeakMap();
 function assignmentsFor(user, fresh = false) {
@@ -89,7 +88,7 @@ export function assignmentsView(user, filter) {
   return assignmentList(user, filter, fresh => assignmentsFor(user, fresh), assignmentProgress, assignmentTiming);
 }
 
-function assignmentTable(user, rows, submitted) {
+function assignmentTable(rows, submitted) {
   const now = new Date();
   const table = el("table", { class: "grid assignments", "aria-label": submitted ? "Submitted assignments" : "Assignments to do" });
   const headers = ["Assignment", submitted ? "Answers" : "Due", submitted ? "Result" : "Action"];
@@ -105,7 +104,7 @@ function assignmentTable(user, rows, submitted) {
         year: hkDay(date).slice(0, 4) === hkDay(now).slice(0, 4) ? undefined : "numeric" });
       action = el("a", { class: "assignment-score", href: `#/review/${r.id}`, "aria-label": `Review ${a.title}, ${r.score} out of ${r.total}` }, `${r.score}/${r.total}`);
     } else {
-      const { count: n, resume, temporary } = assignmentProgress(user.uid, a);
+      const { count: n, resume, temporary } = a.progress;
       detail += resume ? ` · ${n}/${a.questionIds.length} answered` : ` · ${a.questionIds.length} question${a.questionIds.length === 1 ? "" : "s"}`;
       if (temporary) warning = el("small", { class: "unsaved-set" }, "Not saved");
       const label = resume ? "Resume" : "Start";
@@ -127,27 +126,33 @@ function renderAssignments(box, user, { classes, pending, submitted }, priority)
     box.replaceChildren(el("a", { class: "open-work btn", href: "#/t" }, "← Back to classes"));
     return;
   }
-  const first = pending[0], date = toDate(first?.dueAt);
-  const urgent = date && hkDay(date) <= hkDay();
-  const left = urgent ? pending.slice(1) : pending;
-  if (urgent) {
-    const progress = assignmentProgress(user.uid, first);
-    const when = date < new Date() ? "Overdue · " + fmtDate(date) : "Due today at " + schoolDate(date, { timeStyle: "short" });
-    priority.prepend(featuredAssignment(first, when, progress));
+  const now = new Date();
+  const work = pending.map(a => ({ ...a, progress: assignmentProgress(user.uid, a) }));
+  const due = toDate(work[0]?.dueAt);
+  // Today's deadline comes first. Otherwise let students resume real answers,
+  // not a set they just opened to have a look.
+  const next = due && hkDay(due) <= hkDay(now) ? work[0]
+    : work.find(a => a.progress.count && (!a.dueAt || toDate(a.dueAt) >= now));
+  const left = work.filter(a => a !== next);
+  if (next) {
+    const date = toDate(next.dueAt);
+    const when = !date ? "No deadline" : date < now ? "Overdue · " + fmtDate(date)
+      : hkDay(date) === hkDay(now) ? "Due today at " + schoolDate(date, { timeStyle: "short" }) : "Due " + fmtDate(date);
+    priority.prepend(featuredAssignment(next, when, next.progress));
   }
   box.replaceChildren(el("h2", {}, el("a", { href: "#/assignments", class: "open-work" }, [
-    urgent ? "Other assignments" : "Assignments", el("i", { class: "ti ti-chevron-right", "aria-hidden": "true" }),
+    next ? "Other assignments" : "Assignments", el("i", { class: "ti ti-chevron-right", "aria-hidden": "true" }),
   ])));
-  if (left.length) box.append(assignmentTable(user, left.slice(0, 1), false));
+  if (left.length) box.append(assignmentTable(left.slice(0, 1), false));
   if (left.length > 1) box.append(el("details", {}, [
-    el("summary", {}, "More to do (" + (left.length - 1) + ")"), assignmentTable(user, left.slice(1), false),
+    el("summary", {}, "More to do (" + (left.length - 1) + ")"), assignmentTable(left.slice(1), false),
   ]));
   if (!pending.length) box.append(el("p", { class: "muted" }, submitted.length ? "All assignments submitted."
     : classes.length ? "No assignments yet." : "You haven’t joined a class yet."));
   if (submitted.length) box.append(el("details", {}, [
-    el("summary", {}, "Submitted assignments"), assignmentTable(user, submitted, true),
+    el("summary", {}, "Submitted assignments"), assignmentTable(submitted, true),
   ]));
-  box.hidden = urgent && !left.length && !submitted.length;
+  box.hidden = !!next && !left.length && !submitted.length;
 }
 
 function resultDetails(attempts) {
@@ -211,9 +216,7 @@ function resumePractice(drafts) {
   return el("section", { class: "unfinished", "aria-label": "Unfinished practice in this tab" }, [
     row(drafts[0]),
     drafts.length > 1 ? el("details", {}, [el("summary", {}, `Other unfinished sets (${drafts.length - 1})`), ...drafts.slice(1).map(row)]) : null,
-  ]);
-}
-
+@@ 43 45 15 @@
 // Reopening Learn after a short detour should not reload the student's entire
 // answer history. New receipts always invalidate the summary immediately.
 const homeProgress = new WeakMap();
@@ -223,10 +226,13 @@ async function pathSummary(user, recent) {
   const last = latest ? latest.id + ":" + latest.submittedAt?.toMillis() : "";
   const cached = homeProgress.get(user);
   if (cached?.last === last && Date.now() < cached.expires) return cached.data;
-  const data = await api.myProgress({ path: true });
-  homeProgress.set(user, { last, expires: Math.min(Date.now() + 60000, data.nextReviewAt ?? Infinity), data });
-  return data;
-@@ 23 0 476 @@
+  // A submission can invalidate this entry while the summary is in flight.
+  const entry = { last, expires: 0 };
+  homeProgress.set(user, entry);
+  entry.data = await api.myProgress({ path: true });
+  entry.expires = Math.min(Date.now() + 60000, entry.data.nextReviewAt ?? Infinity);
+  return entry.data;
+@@ 91 0 495 @@
   const assignments = el("section", { class: "panel study-work" }, loading("Checking assignments…"));
   const recent = el("div", {}, loading());
   let drafts = practiceDrafts(user.uid);
@@ -238,10 +244,16 @@ async function pathSummary(user, recent) {
   const history = el("details", { class: "panel study-history" }, [
     el("summary", {}, "Recent results"), recent, el("a", { href: "#/history" }, "All results"),
   ]);
-  const jump = el("a", { class: "assignment-jump", hidden: true, href: "#/assignments" });
+  const pendingCount = el("strong", {}, "…");
+  const setCount = el("strong", {}, "…");
+  const setLabel = el("span", {}, "Sets done");
+  const jump = el("a", { class: "assignment-jump", href: "#/assignments" }, [pendingCount, el("span", {}, "To hand in")]);
+  const sets = el("a", { href: "#/history" }, [setCount, setLabel]);
+  const card = el("a", { hidden: true });
+  const snapshot = el("nav", { class: "learn-snapshot", "aria-label": "Your activity" }, [jump, sets, card]);
   const tour = tourButton([
     { target: () => priority.querySelector(".priority-work") || assignments.querySelector("tbody tr"),
-      title: "Your next assignment", text: "Open your homework here. Check the deadline before you start." },
+      title: "Your next assignment", text: "Check the deadline here. Choose Start or Resume when you’re ready." },
     { target: () => path.querySelector(".is-latest .path-step") || priority.querySelector(".resume-set"), title: "Pick up where you left off", text: "Resume this practice set in the same tab." },
     { target: () => path.querySelector(".unit-heading"), title: "Choose a unit", text: "Switch units here. A tick means you answered every question in a practice set for that chapter." },
     { target: () => path.querySelector(".is-next:not(.is-resuming) .path-step, .path-continue") || path.querySelector(".path-row:not(.is-resuming) .path-step:enabled"), title: "Start a short practice", text: "Try the suggested chapter or choose any other one on the path." },
@@ -252,7 +264,7 @@ async function pathSummary(user, recent) {
   ]);
   const page = el("section", { class: "student-home" }, [
     el("div", { class: "study-layout" }, [
-      el("div", { class: "path-welcome" }, [el("h1", {}, "Hello, " + ((user.isTeacher ? user.name : user.name.split(" ")[0]) || "there")), jump, tour]),
+      el("div", { class: "path-welcome" }, [el("h1", {}, "Hello, " + ((user.isTeacher ? user.name : user.name.split(" ")[0]) || "there")), tour, user.isTeacher ? null : snapshot]),
       el("div", { class: "learn-main" }, [priority, path]),
       el("aside", { class: "learn-side" }, [
         assignments, focus, quick, history,
@@ -291,7 +303,7 @@ async function pathSummary(user, recent) {
       if (timing) timing.textContent = assignmentTiming(a);
     }
   }
-  let workTimer, workRequest = 0;
+  let workTimer, workRequest = 0, receiptVersion = 0;
   window.addEventListener("hashchange", () => window.clearTimeout(workTimer), { once: true });
   function drawWork(data) {
     if (!active()) return;
@@ -306,11 +318,11 @@ async function pathSummary(user, recent) {
     for (const d of assignments.querySelectorAll("details"))
       d.open = open.includes(!!d.querySelector(".assignment-score"));
     const count = data.pending.length;
-    jump.hidden = !count || !!priority.querySelector(".priority-work");
-    if (!jump.hidden) {
-      jump.textContent = count + (count === 1 ? " assignment" : " assignments") + " ›";
-      jump.href = data.pending.every(a => a.dueAt && toDate(a.dueAt) < new Date()) ? "#/assignments/missing" : "#/assignments";
-    }
+    jump.hidden = false;
+    pendingCount.textContent = String(count);
+    jump.setAttribute("aria-label", count + (count === 1 ? " assignment" : " assignments") + " to hand in");
+    jump.href = count && data.pending.every(a => a.dueAt && toDate(a.dueAt) < new Date())
+      ? "#/assignments/missing" : !count && submitted.length ? "#/assignments/done" : "#/assignments";
     const first = priority.querySelector(".priority-work a") || assignments.querySelector("a,summary") || tour;
     if (focused && !focused.isConnected) {
       const same = focused.dataset.assignment
@@ -347,8 +359,9 @@ async function pathSummary(user, recent) {
   }
 
   function loadRecent() {
+    const version = receiptVersion;
     return myAttempts(user, 3).then(data => {
-      if (!active()) return;
+      if (!active() || version !== receiptVersion) return;
       recentData = data;
       recent.replaceChildren(recentResults(user, data, labels));
       updateTimes();
@@ -362,17 +375,26 @@ async function pathSummary(user, recent) {
       }
       return recent.querySelector("a") || history.lastElementChild;
     }, () => {
+      if (!active() || version !== receiptVersion) return;
       recent.replaceChildren(retry("recent results", loadRecent));
       return recent.querySelector("button");
     });
   }
 
-  async function loadPath(summary = pathSummary(user, recentData).catch(() => null)) {
+  async function loadPath(after) {
+    const version = receiptVersion;
+    const current = () => active() && version === receiptVersion;
+    const summary = Promise.resolve(after).then(() => current() ? pathSummary(user, recentData) : null).catch(() => null);
     try {
       const [books, limit, status] = await Promise.all([getBooks(), chapterLimit(user), summary]);
-      if (!active()) return;
+      if (!current()) return;
       // A pending draw belongs to the current row. Let it finish before replacing the path.
       if (path.querySelector(".path-route[aria-busy=true]")) return;
+      sets.hidden = !status;
+      if (status) {
+        setCount.textContent = String(status.sets);
+        setLabel.textContent = status.sets === 1 ? "Set done" : "Sets done";
+      }
       const unit = path.querySelector("select")?.value;
       const course = limitBooks(books, limit);
       const panel = chapterPath(user.uid, course, status, startSet, unit, drafts);
@@ -418,23 +440,26 @@ async function pathSummary(user, recent) {
       }
       return path.querySelector(".learn-retry button, select, a");
     } catch {
+      if (!current()) return;
+      sets.hidden = true;
       path.replaceChildren(retry("class chapters", loadPath));
       return path.querySelector("button");
     }
   }
 
-  page.addEventListener("refresh-work", e => {
-    loadWork(true);
-    if (submitted?.some(item => item.id === e.detail)) {
-      homeProgress.delete(user);
-      if (recentData?.some(item => item.assignmentId === e.detail)) loadRecent();
-      loadPath();
-    }
+  page.addEventListener("refresh-work", async e => {
+    // A submission in another tab moves work into Done. A reset moves it out.
+    const hasReceipt = () => submitted?.some(item => item.id === e.detail);
+    const before = hasReceipt();
+    await loadWork(true);
+    if (!active() || (!before && !hasReceipt())) return;
+    receiptVersion++;
+    homeProgress.delete(user);
+    const refresh = !before || recentData?.some(item => item.assignmentId === e.detail);
+    loadPath(refresh ? loadRecent() : undefined);
   });
   const work = loadWork();
-  const results = loadRecent();
-  const summary = results.then(() => active() ? pathSummary(user, recentData) : null).catch(() => null);
-  const layout = Promise.all([work, loadPath(summary)]).then(() => {
+  const layout = Promise.all([work, loadPath(loadRecent())]).then(() => {
     if (returnTo?.uid !== user.uid || !active() || document.activeElement !== document.body) return;
     const link = [...page.querySelectorAll("a[data-assignment]")].find(a => a.dataset.assignment === returnTo.id);
     if (!link) return;
@@ -445,7 +470,7 @@ async function pathSummary(user, recent) {
   });
   await Promise.all([
     layout,
-    explainPanel(user).then(panel => {
+    explainPanel(user, card).then(panel => {
       panel.querySelector(".primary")?.classList.remove("primary");
       daily.replaceChildren(panel);
     }),
@@ -703,7 +728,7 @@ export async function practisePage(user, mode = "") {
   const focusMistakes = mode.startsWith("mistakes");
   const heading = el("h1");
   const route = location.hash;
-@@ 24 45 57 @@
+@@ 92 49 57 @@
   let limit;
   try { limit = await chapterLimit(user); }
   catch {
@@ -761,13 +786,13 @@ export async function practisePage(user, mode = "") {
     if (mode === "mistakes/topics") history.replaceState(history.state, "", "#/practise/mistakes");
     heading.tabIndex = -1;
     heading.focus({ preventScroll: true });
-@@ 72 18 4 @@
+@@ 144 18 4 @@
 /** Top-bar status for students: assignments waiting, and "4A · 132 pts". */
 export function refreshStudentStatus(user, fresh = false) {
   refreshPoints(user);
   return assignmentsFor(user, fresh).catch(e => console.warn(e));
-@@ 91 60 0 @@
-@@ 160 16 37 @@
+@@ 163 60 0 @@
+@@ 232 16 37 @@
 /** Students and teacher previews get the same top ten, without private columns. */
 export async function leaderboardPage(user) {
   const show = beginView();
@@ -805,7 +830,7 @@ async function startReviewSet(origin, kind, args) {
     await startSet(kind, args, () => origin.isConnected);
   } finally {
     for (const control of controls) control.inert = false;
-@@ 177 15 160 @@
+@@ 249 15 160 @@
 }
 
 function reviewStart(available, revisit, alternative = false) {
@@ -936,7 +961,7 @@ async function showFlagged(user, host) {
         onclick: async () => {
           retry.disabled = true;
           try {
-            const { recallMarked } = await import("./recall.js?v=202612302233");
+            const { recallMarked } = await import("./recall.js?v=202701022230");
             if (retry.isConnected && !host.hidden && auth.currentUser?.uid === user.uid)
               await recallMarked(user, a, retry);
           } catch { toast("Couldn’t open self-test. Try again.", "error"); }
@@ -966,7 +991,7 @@ async function showFlagged(user, host) {
         } catch {
           if (current === request) label.textContent = "Open to check release";
         }
-@@ 193 14 9 @@
+@@ 265 14 9 @@
       window.addEventListener("hashchange", () => window.clearTimeout(timer), { once: true });
       links.addEventListener("refresh-work", e => { if (e.detail === a.assignmentId) checkRelease(); });
       checkRelease();
@@ -976,17 +1001,17 @@ async function showFlagged(user, host) {
       const link = [...links.querySelectorAll("a")].find(a => a.hash === "#/review/" + saved.attemptId);
       (link || links.querySelector("a")).focus();
     }
-@@ 208 6 4 @@
+@@ 280 6 4 @@
   if (failed) host.append(el("div", { role: "status" }, [
     "Some marked sets couldn’t load. ",
     el("button", { type: "button", class: "linkbtn", onclick: () => showFlagged(user, host) }, "Try again"),
   ]));
-@@ 217 4 4 @@
+@@ 289 4 4 @@
 function mistakesPanel(uid, books, redo, later, chooseTopics, preview) {
   const saved = history.state?.redoPicker?.uid === uid ? history.state.redoPicker : null;
   const info = el("p", { class: "muted", role: "status", tabindex: "-1" });
   const countSel = el("select", { "aria-label": "Number of questions" });
-@@ 222 15 26 @@
+@@ 294 15 26 @@
   let mix;
   const choices = el("div", { class: "redo-choices" });
   const shortcut = el("div", { class: "redo-topics" });
@@ -1013,7 +1038,7 @@ function mistakesPanel(uid, books, redo, later, chooseTopics, preview) {
       if (!row.isConnected) return;
       if (/permission-denied$|unauthenticated$|resource-exhausted$/.test(e?.code)) info.textContent = errMsg(e);
       else info.replaceChildren("Couldn’t load your mistakes. ", retry);
-@@ 238 5 96 @@
+@@ 310 5 96 @@
     if (!row.isConnected) return;
     if (result) show(result);
     if (retrying && redo.getAttribute("aria-pressed") === "true" && document.activeElement === document.body)
@@ -1110,9 +1135,9 @@ function mistakesPanel(uid, books, redo, later, chooseTopics, preview) {
     run({ ...pick, count: Number(countSel.value) });
   });
   async function run(args, origin = go) {
-@@ 244 0 1 @@
+@@ 316 0 1 @@
     go.textContent = "Preparing…";
-@@ 245 5 12 @@
+@@ 317 5 12 @@
       await startReviewSet(origin, "mistakes", args);
     } catch (e) {
       if (!row.isConnected || redo.getAttribute("aria-pressed") !== "true") return;
@@ -1125,17 +1150,17 @@ function mistakesPanel(uid, books, redo, later, chooseTopics, preview) {
     }
   }
   return el("div", { class: "panel mistakes", id: "redo-questions" }, [el("div", { class: "review-summary" }, [info, tour]), row, shortcut]);
-@@ 252 22 6 @@
+@@ 324 22 6 @@
 function practiceOptions(sd) {
   const filters = { fromAttempt: sd.fromAttempt, retryIds: sd.retryIds, revisit: sd.revisit, previousIds: sd.previousIds, scopes: sd.scopes, excludeId: sd.excludeId, topic: sd.topic,
     chapter: sd.chapter, count: sd.requestedCount || sd.questionIds.length };
   if (sd.mode !== "mistakes") Object.assign(filters, { subtopic: sd.subtopic, skill: sd.skill, minLikes: sd.minLikes });
   return { kind: sd.mode === "mistakes" ? "mistakes" : "practice", available: sd.available,
     args: Object.fromEntries(Object.entries(filters).filter(([, v]) => v != null)) };
-@@ 276 10 2 @@
+@@ 348 10 2 @@
 function recentFirst(newest, earlier = []) {
   return [...new Set([...newest, ...earlier])].slice(0, 200);
-@@ 288 2 80 @@
+@@ 360 2 80 @@
 function continued(args, ids) {
   return { ...args, previousIds: recentFirst(ids.slice().reverse(), args.previousIds) };
 }
@@ -1216,16 +1241,16 @@ async function openSet(user, load) {
       el("div", { class: "row" }, [button, el("a", { class: "btn", href: "#/" }, "Back to Learn")]),
     ]));
   }
-@@ 291 3 1 @@
+@@ 363 3 1 @@
     await load({ current, retry });
-@@ 295 0 3 @@
+@@ 367 0 3 @@
     if (!current()) return;
     if (/^(functions\/)?(unavailable|deadline-exceeded)$/.test(e?.code) || e instanceof TypeError && /fetch|network|load failed/i.test(e.message))
       return retry("Couldn’t load this set. Check your connection and try again.");
-@@ 299 22 2 @@
+@@ 371 22 2 @@
 export function practiceView(user, sessionId) {
   return openSet(user, opening => loadPractice(user, sessionId, opening));
-@@ 323 3 428 @@
+@@ 395 3 428 @@
 async function loadPractice(user, sessionId, opening) {
   const saveKey = "resp-practice-" + sessionId;
   let origin = practiceOrigin(user.uid, history.state);
@@ -1654,13 +1679,13 @@ export async function historyView(user) {
 // ---------------------------------------------------------------- My progress (below recent results)
 async function progressPanel(user, progressData, restore, currentFilters) {
   const box = el("div", { class: "panel progress" }, [el("h2", {}, "Overall progress")]);
-@@ 329 1 1 @@
+@@ 401 1 1 @@
     [p, books, ex] = await Promise.all([progressData, getBooks().catch(() => []),
-@@ 339 1 1 @@
+@@ 411 1 1 @@
     card("questions marked", p.answered, p.answered ? `${p.correct} correct` : ""),
-@@ 341 1 1 @@
+@@ 413 1 1 @@
     card("sets in 7 days", p.week),
-@@ 344 4 18 @@
+@@ 416 4 18 @@
   if (p.hidden) box.append(el("p", { class: "muted small" }, `${p.hidden} assignment${p.hidden > 1 ? "s are" : " is"} not counted yet in the percentages. Answers are awaiting release.`));
   const draft = practiceDrafts(user.uid).find(d => d.revisit);
   const inProgress = draft && memoryResume(draft);
@@ -1679,7 +1704,7 @@ async function progressPanel(user, progressData, restore, currentFilters) {
     if (inProgress) review.append(inProgress);
     if (memory) review.append(memory);
     box.append(review);
-@@ 352 15 48 @@
+@@ 424 15 48 @@
   const order = (a, b) => pc(a[2], a[1]) - pc(b[2], b[1]) || b[1] - a[1];
   const chapters = p.byChapter.filter(r => r[1] >= 3).sort(order);
   const selected = new Set();
@@ -1728,9 +1753,9 @@ async function progressPanel(user, progressData, restore, currentFilters) {
       ]));
     }
     t.append(body);
-@@ 368 3 1 @@
+@@ 440 3 1 @@
   }
-@@ 372 4 13 @@
+@@ 444 4 13 @@
     const chapterTable = chapters.length ? table(chapters, "Chapter", true) : null;
     const canPractise = chapterTable?.querySelector("input");
     update();

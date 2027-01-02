@@ -1,10 +1,10 @@
 # How Physics Studio fits together
 
-[Run the local trial](TRY-LOCALLY.md) first. The quickest comparison is to open **Light at a boundary**, answer one question, return to the list and resume.
+[Run the local trial](TRY-LOCALLY.md) first. Use **Compare home** on **Learn** or **Classes** to compare the same class from either role.
 
 ## Where to read the code
 
-The starting point is my teacher’s [SYSS Physics Practice at aa012f4](https://github.com/syssch/physics/tree/aa012f438503a727bb1d7fb0abced9aaf69422e0). The launcher builds a working copy in `.studio/` inside the downloaded folder. It leaves any other checkout on your computer alone.
+The starting point is my teacher’s [DSE Practice at b8b5e62](https://github.com/syssch/physics/tree/b8b5e623a8a712528f33d9542f62152248d2dc81). The launcher builds a working copy in `.studio/` inside the downloaded folder. It leaves any other checkout on your computer alone.
 
 | Location | Contents |
 | --- | --- |
@@ -15,6 +15,12 @@ The starting point is my teacher’s [SYSS Physics Practice at aa012f4](https://
 | `trial/` | Role selector, fictional class, AI sample content, local browser connection and server. |
 
 The launcher normalises line endings, substitutes example email domains and updates asset versions before applying edits. Each `.edit` block starts with `@@ start removed added @@` followed by the new lines. Line numbers start at 1 and refer to the original file. The launcher checks the assembled file against a second SHA-256 digest. Changes made directly to generated files can disappear on the next start.
+
+## Compare the home pages
+
+[reference.mjs](../trial/reference.mjs) loads the pinned home views in a separate document. It uses the source navigation, footer, dashboard code and styles, with local fonts and the same fictional class. The comparison skips sign-in and the live router. Its [bridge](../trial/bridge.mjs) only forwards document reads and counts. Closing it removes that document and returns focus to the comparison button.
+
+In Studio, **Learn** links the counters to the corresponding work and results. A hand-in or reset in another tab invalidates the earlier progress request. **Classes** uses the submission count already loaded for each assignment. Changing the selected title updates the deadline and actions without opening a report. When another teacher tab publishes or edits an assignment, the dashboard reloads just that class, keeping the current selection where possible. The teacher tour skips actions that are unavailable, such as a discussion before anyone submits.
 
 ## Follow one assignment
 
@@ -48,4 +54,8 @@ node start.mjs --test
 
 These checks use synthetic records. For a browser walkthrough, follow [the teacher guide](TEACHER.md). The student and teacher tabs must use the same local address.
 
-The interface uses [Nunito](../assets/Nunito-OFL.txt), Tabler Icons, MathJax and DOMPurify. The [package lock](../package-lock.json) records the exact package versions.
+## Typography and assets
+
+The student path uses [Nunito](../assets/Nunito-OFL.txt) for headings. The teacher pages use Plus Jakarta Sans, with Inter for body text and JetBrains Mono for small labels in the original dashboard. Static font weights preserve the hierarchy on browsers that render variable weights alike. The launcher serves the Latin fonts locally from the Fontsource packages. Each package includes its OFL licence.
+
+The interface also uses Tabler Icons, MathJax and DOMPurify. The [package lock](../package-lock.json) records the exact package versions.

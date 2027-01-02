@@ -230,17 +230,46 @@
 }
 
 /* One route into the next deadline, across all classes. */
+.teacher-totals { font-size:.92rem; font-variant-numeric:tabular-nums; margin-top:.15rem }
+.teacher-home .teacher-heading { margin: .4rem 0 1rem }
+.classes-title { display:grid; grid-template-columns:auto auto; column-gap:1rem; align-items:center; justify-items:start }
+.classes-title .teacher-totals { grid-column:1/-1 }
 .teacher-priority:not([hidden]) {
   display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap;
-  gap:.25rem 1.5rem; margin:0 0 1.2rem; padding:.85rem 1rem;
-  border-left:3px solid var(--accent); background:var(--accent-soft);
+  gap:.5rem 1.5rem; margin:0 0 1rem; padding:1rem 1.4rem;
+  border-radius:.8rem; color:#fff; background:#0f2851;
 }
-.teacher-priority > div:first-child { min-width:0; overflow-wrap:anywhere }
-.teacher-priority span { color:var(--accent); font-weight:700; font-size:.94rem }
+.teacher-priority > div:first-child { min-width:0; flex:1 1 20rem; overflow-wrap:anywhere }
+.priority-timing { color:#ffd263; font-weight:700; font-size:.92rem }
+.priority-detail { color:#d4e4ff; font-size:.95rem }
+.priority-detail, .priority-timing { font-variant-numeric:tabular-nums }
 .teacher-priority small { font:inherit }
-.teacher-priority strong { display:block; font-size:1.15rem; margin-top:.15rem }
-.teacher-priority .priority-actions { display:flex; flex-wrap:wrap; gap:0 1.1rem }
-.priority-actions .linkbtn { min-height:44px; font-weight:750; text-underline-offset:.2em }
+.teacher-priority > div:first-child > strong { padding-block:.4rem }
+.teacher-priority strong { display:block; font-size:clamp(1.2rem,2vw,1.5rem); line-height:1.25 }
+.priority-picker {
+  position:relative; display:flex; align-items:center; width:fit-content; overflow:clip;
+  max-width:100%; min-height:44px; gap:.8rem; padding-right:.5rem;
+}
+.priority-picker::after {
+  content:""; display:block; flex:none; width:.46rem; height:.46rem; margin-bottom:.22rem;
+  border:solid currentColor; border-width:0 2px 2px 0; transform:rotate(45deg);
+}
+.priority-picker select {
+  position:absolute; inset:0; width:100%; height:100%; opacity:0; cursor:pointer;
+  margin:0; font-size:1rem; color:CanvasText; background:Canvas;
+}
+.priority-picker option { color:CanvasText; background:Canvas }
+.priority-picker select, .teacher-priority button { scroll-margin-block:6rem }
+@media(forced-colors:active) {
+  .priority-picker:focus-within, .priority-actions button:focus-visible { outline-color:Highlight }
+  .priority-actions .check-hand-ins { border:1px solid ButtonText }
+}
+.priority-picker:focus-within, .priority-actions button:focus-visible { outline:2px solid #ffd263; outline-offset:3px }
+@media(hover:hover) { .priority-picker:hover strong { text-decoration:underline; text-underline-offset:.15em } }
+.teacher-priority .priority-actions { display:flex; flex-wrap:wrap; align-items:center; gap:.25rem 1.2rem }
+.priority-actions .linkbtn { color:#fff; min-height:44px; font-weight:700; text-underline-offset:.22em }
+.priority-actions .check-hand-ins { background:white; color:#0f2851; padding:.45rem .9rem; border-radius:.5rem; text-decoration:none }
+.priority-actions .check-hand-ins:hover { background:#d4e4ff }
 .teacher-class .manual-release { min-height:44px; font-weight:650; text-underline-offset:.2em }
 .teacher-results .question-index .open-requests { color:var(--muted); font-weight:600 }
 .teacher-results .response-pattern { margin:.25rem 0 .7rem; color:var(--muted); font-variant-numeric:tabular-nums }
@@ -248,8 +277,16 @@
 .teacher-results .results-overview .question-analysis header { margin-bottom:.5rem; flex-wrap:wrap }
 .teacher-results .question-analysis header .linkbtn { min-height:44px; text-underline-offset:.2em }
 @media(max-width:760px) {
-  .teacher-priority:not([hidden]) { margin-bottom:.6rem; padding:.65rem .8rem .2rem; gap:0 }
-  .teacher-priority strong { font-size:1.05rem }
+  .teacher-home .teacher-heading { gap:.2rem .6rem; margin-bottom:.8rem }
+  .classes-title { grid-template-columns:1fr }
+  .classes-title .tour-trigger { order:1; padding:0 }
+  .teacher-home .teacher-heading .roster-actions { flex-direction:column; align-items:end; gap:0; margin-left:auto }
+  .teacher-home .teacher-heading .roster-actions a { font-size:.88rem }
+  .teacher-priority:not([hidden]) { margin-bottom:.25rem; padding:.65rem .85rem; gap:.5rem }
+  .priority-detail, .priority-timing { font-size:.86rem }
+  .teacher-home .teacher-priority .priority-actions { column-gap:.95rem }
+  .teacher-home .teacher-priority .check-hand-ins { padding-inline:.65rem }
+  .teacher-priority strong { font-size:1.2rem }
   .teacher-home .teacher-class .asg-body tr { grid-template-columns:minmax(0,1fr) auto auto }
   .teacher-home .asg-body tr .submission-count { grid-area:1/2/2/4 }
   .teacher-home .asg-body tr .deadline { grid-area:2/1/3/3 }
@@ -280,6 +317,7 @@
   .assignment-editor .builder-title h1 { font-size:1.3rem }
   .teacher-home .teacher-class .asg-body tr:not(:first-child) { display:flex; flex-direction:column; align-items:start }
   .teacher-home .teacher-class .asg-body tr td:nth-child(n) { align-self:start; max-width:100%; text-align:left }
+  .teacher-home .teacher-heading .roster-actions { flex-direction:row; margin-left:0 }
   .teacher-priority .priority-actions { gap:.35rem }
   .teacher-priority .priority-actions button { text-align:left }
   .teacher-results .result-modes, .teacher-results .lesson-title { display:grid; grid-template-columns:minmax(0,1fr) }

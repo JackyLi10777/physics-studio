@@ -1,5 +1,5 @@
 @@ 1 0 1 @@
-import { paperOptionColumns } from "./paper-layout.js?v=202612302233";
+import { paperOptionColumns } from "./paper-layout.js?v=202701022230";
 @@ 211 2 2 @@
  * HTML -> list of blocks. Paragraphs and list items have an items array containing
  * { text, b, i, u, sup, sub } | { math } | { br: true }. Images have src, tables have rows.

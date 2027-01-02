@@ -1072,7 +1072,7 @@ ok($(".quiz-review-flag"), "the flag survives until the answers are released");
     "cancelling one report returns focus to the unsent question on the same card");
   ok($$(".fbk-panel textarea")[1].value === ask.value && $(".fbk-panel select").value === "figure",
     "release restores both editors to the original questions");
-@@ 269 0 87 @@
+@@ 269 0 91 @@
   await go("#/history");
   w.location.hash = "#/review/manual1_s1";
   w.history.replaceState({ reviewPosition: { uid: S1.uid, attemptId: "manual1_s1", submittedAt: r2.submittedAt - 1,
@@ -1116,6 +1116,8 @@ console.log("6b. submitted work beyond the recent practice window");
       fake.store.set(overdue, { title: "Overdue", questionIds: qids1, dueAt: Timestamp.fromMillis(now - 60000) });
       await go("#/practise"); await go("#/");
       await waitFor(() => $$(".study-work tbody .btn").length === 2, "both pending assignments");
+      ok($(".assignment-jump strong").textContent === "2" && $(".assignment-jump").hash === "#/assignments",
+        "the Learn shortcut counts overdue and upcoming work together");
       ok($(".study-work tbody .primary").hash.endsWith("/still_due") && $(".study-work .late"),
         "the approaching deadline stays first while overdue work is still visible");
       const past = $(".study-work .late").closest("tr").querySelector("a");
@@ -1159,6 +1161,8 @@ console.log("6b. submitted work beyond the recent practice window");
   }
   await go("#/");
   await waitFor(() => $(".study-work details"), "submitted work after cleanup");
+  ok($(".assignment-jump strong").textContent === "0" && $(".assignment-jump").hash === "#/assignments/done",
+    "when nothing is pending the home shortcut opens submitted work");
   ok($("#nav .navbadge").hidden && $("#tabbar .navbadge").hidden, "Home clears both due counts when everything is submitted");
 @@ 274 0 177 @@
 { // jsdom has no native dialog methods. Use the real picker and input events.
@@ -2061,10 +2065,14 @@ byText(".submitbar button", "Submit answers").click();
 ok($(".quiz-next").hidden && byText(".submitbar .primary", "Submit answers") && $(".answer-sheet[open] .sheet-submit.primary"),
   "a complete assignment makes submission the main action in both places");
 $(".sheet-submit").click();
-@@ 526 1 23 @@
+@@ 526 1 27 @@
 await waitFor(() => byText(".teacher-home h1", "Classes"), "teacher");
 {
   const count = await waitFor(() => byText(".submission-count button", "2"), "two submissions in the class list");
+  const picker = $(".priority-picker select");
+  set(picker, "#/t/results/" + classId + "/" + a1);
+  ok($(".priority-detail").textContent.includes("2 submitted") && $(".check-hand-ins").dataset.route === picker.value,
+    "choosing another assignment pairs its submitted count with the matching class list");
   count.click();
   await waitFor(() => $("table.results"), "directly to the student list");
   ok(location.hash === `#/t/results/${classId}/${a1}` && byText('.result-modes [aria-pressed="true"]', "By student"),
@@ -3515,6 +3523,8 @@ ok($(".x-back").hash === "#/explain/" + first.id && $$(".quiz-active .qcard").le
   await go("#/explain");
   byText(".explain-count button", "Clear filters").click();
 }
+@@ 1176 1 1 @@
+ok(!/\p{Script=Han}/u.test(w.document.getElementById("app").textContent), "Explain page shows English chapter names only (no Chinese)");
 @@ 1192 0 1 @@
 fake.store.get("explainProgress/s1").read.removed = new Date().toISOString();
 @@ 1195 1 13 @@

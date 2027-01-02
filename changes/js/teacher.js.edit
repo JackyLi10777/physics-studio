@@ -1,24 +1,24 @@
 @@ 1 0 3 @@
-import { boardControls, teacherBoardPicker, pointsPanel } from "./leaderboard.js?v=202612302233";
-import { bankPicker } from "./bankpick.js?v=202612302233";
-import { tourButton } from "./tour.js?v=202612302233";
+import { boardControls, teacherBoardPicker, pointsPanel } from "./leaderboard.js?v=202701022230";
+import { bankPicker } from "./bankpick.js?v=202701022230";
+import { tourButton } from "./tour.js?v=202701022230";
 @@ 2 1 1 @@
 import { collection, doc, getDoc, getDocs, getCountFromServer, setDoc, deleteDoc, updateDoc, query, where, orderBy,
 @@ 5 2 3 @@
-import { el, mount, beginView, loading, toast, errMsg, fmtDate, toDate, schoolDate, dueLabel, deadlineOrder, hkDay, hkMinute, readDeadline, outsideHKTime, pct, chunk, typeset, store, rankCell } from "./ui.js?v=202612302233";
-import { getLikeCounts, likeCountOf, getAllQuestions, getQuestions, getTopics, getBooks, syllabusFilters, mixedSample, missingTopics, skillFilter, readQuestionIndex, chapterShort, chapterName, booksFromQuestions, renderQuestion, renderPrintQuestion, sourceLabel, subtopicLabel, searchMatcher } from "./questions.js?v=202612302233";
-import { inScope } from "./topics.js?v=202612302233";
-@@ 12 1 6 @@
-import { pasteLink } from "./classlists.js?v=202612302233";
-import { rosterOf, studentLabel, sortByRoster, listClasses, attachRoster, deleteClass } from "./roster.js?v=202612302233";
-import { preparation, defaultDue, prepareFollowUp, readPreparation, removePreparation } from "./preparation.js?v=202612302233";
-import { lessonPlan } from "./classroom.js?v=202612302233";
-import { solutionText, wrapReadingTables, enablePaperZoom } from "./figures.js?v=202612302233";
-import { optionalModule } from "./optional.js?v=202612302233";
-@@ 14 0 1 @@
+import { el, mount, beginView, loading, toast, errMsg, fmtDate, toDate, schoolDate, dueLabel, deadlineOrder, hkDay, hkMinute, readDeadline, outsideHKTime, pct, chunk, typeset, store, rankCell } from "./ui.js?v=202701022230";
+import { getLikeCounts, likeCountOf, getAllQuestions, getQuestions, getTopics, getBooks, syllabusFilters, mixedSample, missingTopics, skillFilter, readQuestionIndex, chapterShort, chapterName, booksFromQuestions, renderQuestion, renderPrintQuestion, sourceLabel, subtopicLabel, searchMatcher } from "./questions.js?v=202701022230";
+import { inScope } from "./topics.js?v=202701022230";
+@@ 12 2 6 @@
+import { pasteLink } from "./classlists.js?v=202701022230";
+import { rosterOf, studentLabel, sortByRoster, listClasses, attachRoster, deleteClass } from "./roster.js?v=202701022230";
+import { preparation, defaultDue, prepareFollowUp, readPreparation, removePreparation } from "./preparation.js?v=202701022230";
+import { lessonPlan } from "./classroom.js?v=202701022230";
+import { solutionText, wrapReadingTables, enablePaperZoom } from "./figures.js?v=202701022230";
+import { optionalModule } from "./optional.js?v=202701022230";
+@@ 15 0 1 @@
 const loadWord = optionalModule("./docx.js", "buildPaperDocx");
-@@ 16 4 0 @@
-@@ 29 1 92 @@
+@@ 17 4 0 @@
+@@ 30 1 93 @@
 // Count receipts only. The current roster can differ from the submitting class,
 // so don't imply that the difference is the number of missing students.
 function assignmentAttempts(classId, assignmentId) {
@@ -51,6 +51,7 @@ function submissionCell(a, classId, auto, uid, counted) {
       button.removeAttribute("data-results");
       button.removeAttribute("title");
       button.setAttribute("aria-label", "Retry submission count for " + a.title);
+      if (cell.isConnected) counted(`#/t/results/${classId}/${a.id}`, null);
     } finally {
       button.removeAttribute("aria-disabled");
       if (pendingCount && cell.isConnected) {
@@ -106,12 +107,12 @@ function assignmentRows(asg, cls, { fresh, uid, returnTo, counted, work, shortcu
     }
     update(now);
     table.append(row);
-    if (fresh) work.push({ a, cls, due, held, update, row });
+    if (fresh) work.push({ a, cls, due, held, update, row, route: results });
   });
   return table;
 }
 
-@@ 31 7 97 @@
+@@ 32 2 14 @@
   if (!dashboardCache.has(user)) dashboardCache.set(user, { classes: null, asg: new Map(), query: "", state: "" });
   const homeCache = dashboardCache.get(user);
   const search = el("input", { type: "search", placeholder: "Find a class or assignment", "aria-label": "Find a class or assignment",
@@ -126,7 +127,7 @@ function assignmentRows(asg, cls, { fresh, uid, returnTo, counted, work, shortcu
     search.focus();
   } }, "Clear filters");
   const empty = el("p", { hidden: true, role: "status", class: "muted" }, ["No matching assignments. ", clear]);
-  const list = el("div", {}, homeCache.classes ? [] : loading());
+@@ 35 1 139 @@
   const returnTo = homeCache.returnTo;
   delete homeCache.returnTo;
   list.addEventListener("click", e => {
@@ -136,11 +137,20 @@ function assignmentRows(asg, cls, { fresh, uid, returnTo, counted, work, shortcu
   });
   const newClass = el("a", { class: "btn", href: "#/t/class/new" }, "New class");
   const priority = el("section", { class: "teacher-priority", hidden: true, "aria-label": "Assignment to follow up" });
-  const freshWork = [], counts = new Map();
+  const totals = el("div", { class: "teacher-totals muted" });
+  const submitted = el("span");
+  let freshWork = [];
+  const counts = new Map();
+  function showCount(route) {
+    const count = counts.get(route);
+    submitted.textContent = count === undefined ? "" : count === null ? " · Count unavailable" : " · " + count + " submitted";
+  }
   function counted(route, count) {
     counts.set(route, count);
+    if (picker.value === route) showCount(route);
     const discussion = priority.querySelector(".plan-discussion");
     if (discussion?.dataset.route !== route) return;
+    if (!count && document.activeElement === discussion) priority.querySelector(".check-hand-ins").focus();
     discussion.hidden = !count;
     if (count && returnTo?.quick === "plan-discussion" && route === returnTo.href && document.activeElement === priority.querySelector(".check-hand-ins")) {
       discussion.focus({ preventScroll: true });
@@ -151,37 +161,68 @@ function assignmentRows(asg, cls, { fresh, uid, returnTo, counted, work, shortcu
     return el("button", { class: "linkbtn " + key, type: "button", "data-route": route,
       "aria-label": title ? label + " settings for " + title : null,
       hidden: key === "plan-discussion" && !counts.get(route), onclick: () => {
-        homeCache.returnTo = { href: route, quick: key };
+        homeCache.returnTo = { href: route, quick: key, chosen: key === "manual-release" ? null : route };
         location.hash = route;
         history.replaceState({ lesson: { uid: user.uid, route, ...view } }, "");
       } }, label);
   }
-  // Use the existing assignment queries. Only the results page compares
-  // submissions against the current class register.
+  // Follow a different assignment without opening its results or leaving the list.
+  // Use receipt counts already loaded for the rows, never infer absences from them.
+  const picker = el("select", { "aria-label": "Choose an assignment to follow up" });
+  const title = el("strong", { "aria-hidden": "true" });
+  const timing = el("div", { class: "priority-timing" });
+  const detail = el("div", { class: "priority-detail", "aria-live": "polite" });
+  const actions = el("div", { class: "priority-actions" });
+  let chosen = returnTo?.chosen;
+  function showTask(task, upcoming, now) {
+    const { a, cls, due, route, row } = task;
+    const held = task.held && due < now;
+    const when = held ? "Awaiting release" : due < now ? "Past deadline" : task === upcoming ? "Next due" : "Due";
+    if (Number.isFinite(due)) timing.replaceChildren(when, " · ", dueLabel(a.dueAt, now));
+    else timing.textContent = "No deadline";
+    title.textContent = a.title;
+    detail.replaceChildren(cls.name, submitted);
+    showCount(route);
+    actions.replaceChildren(
+      shortcut(route, "Check hand-ins", "check-hand-ins", { group: { filter: "missing" } }),
+      held ? shortcut(route, "Review release", "review-release", { reviewRelease: true })
+        : shortcut(route, "Plan discussion", "plan-discussion", { discussion: true }));
+    const counter = row.querySelector(".submission-count");
+    if (!counts.has(route) && !counter.querySelector("[aria-disabled]")) counter.dispatchEvent(new Event("refresh-count"));
+  }
   function nextTask(now) {
     const upcoming = freshWork.find(x => Number.isFinite(x.due) && x.due >= now);
     // An old manual assignment must not displace current work indefinitely.
     const recent = freshWork.filter(x => x.due < now && now - x.due <= 7 * 86400000);
-    const held = recent.find(x => x.held);
-    const task = held || upcoming || recent[0];
-    if (!task) return priority.replaceChildren();
-    const { a, cls, due } = task;
-    const route = `#/t/results/${cls.id}/${a.id}`;
-    priority.replaceChildren(
-      el("div", {}, [
-        el("span", {}, [held ? "Awaiting release · " : due < now ? "Last due · " : "Next due · ", dueLabel(a.dueAt, now)]),
-        el("strong", {}, cls.name + " · " + a.title),
-      ]),
-      el("div", { class: "priority-actions" }, [
-        shortcut(route, "Check hand-ins", "check-hand-ins", { group: { filter: "missing" } }),
-        held ? shortcut(route, "Review release", "review-release", { reviewRelease: true })
-          : shortcut(route, "Plan discussion", "plan-discussion", { discussion: true }),
-      ]));
+    const task = freshWork.find(x => x.route === chosen) || recent.find(x => x.held) || upcoming || freshWork[0];
+    picker.replaceChildren(...freshWork.map(x => {
+      const deadline = x.row.querySelector(".deadline time")?.textContent || "No deadline";
+      return el("option", { value: x.route }, x.a.title + " · " + x.cls.name + " · " + deadline);
+    }));
+    picker.value = task.route;
+    picker.onchange = () => {
+      chosen = picker.value;
+      showTask(freshWork[picker.selectedIndex], upcoming, Date.now());
+    };
+    const multiple = freshWork.length > 1;
+    if (!priority.childElementCount || multiple !== priority.contains(picker)) {
+      const name = multiple ? el("div", { class: "priority-picker" }, [title, picker]) : title;
+      if (multiple) title.setAttribute("aria-hidden", "true");
+      else title.removeAttribute("aria-hidden");
+      priority.replaceChildren(el("div", {}, [timing, name, detail]), actions);
+    }
+    showTask(task, upcoming, now);
   }
   // Reuse the mounted rows and counts when the day or a deadline changes.
   let timer;
   function schedule(initial = false) {
     if (!page.isConnected) return;
+    window.clearTimeout(timer);
+    if (!freshWork.length) {
+      priority.replaceChildren();
+      filter();
+      return;
+    }
     const now = Date.now();
     const compare = deadlineOrder(now);
     freshWork.sort((x, y) => compare(x.a, y.a));
@@ -205,12 +246,28 @@ function assignmentRows(asg, cls, { fresh, uid, returnTo, counted, work, shortcu
     const next = Math.min(midnight, first?.due ?? Infinity);
     timer = window.setTimeout(schedule, next - now + 1);
   }
+  const tour = tourButton([
+    { target: () => priority.querySelector(".priority-picker"), title: "Switch assignments",
+      text: "Select a title to see its deadline and how many students have handed it in." },
+    { target: () => priority.querySelector(".check-hand-ins"), title: "Who still needs to hand it in?",
+      text: "Check who’s missing. If everyone has submitted, you’ll see the full class list." },
+    { target: () => priority.querySelector(".plan-discussion"), title: "Plan a class discussion",
+      text: "Start with the questions students found hardest. You can project the selected questions without names." },
+    { target: () => list.querySelector(".teacher-class:not([hidden]) tr:not([hidden]) .manual-release"),
+      title: "When can students see solutions?", text: "Open Manual release to review this assignment. You choose when to share the answers." },
+    { target: () => list.querySelector(".teacher-class:not([hidden]) .assign-class"),
+      title: "Set work for this class", text: "Pick questions and check the student preview. You can save a draft before assigning it." },
+    { target: () => clear, title: "See all assignments", text: "Clear the filters to bring the full class list back." },
+    { target: () => list.querySelector(".teacher-class") ? null : newClass,
+      title: "Start a class", text: "Give the class a name and add your students. You can then set their first assignment." },
+  ]);
   const page = el("section", { class: "teacher-home" }, [
     el("header", { class: "teacher-heading" }, [
-      el("h1", {}, "Classes"), el("div", { class: "roster-actions" }, [pasteLink(), newClass]),
+      el("div", { class: "classes-title" }, [el("h1", {}, "Classes"), tour, totals]),
+      el("div", { class: "roster-actions" }, [pasteLink(), newClass]),
     ]), priority, filters, list, empty,
-@@ 39 2 0 @@
-@@ 42 10 18 @@
+  ]);
+@@ 37 10 18 @@
   function filter() {
     homeCache.query = search.value;
     homeCache.state = state.value;
@@ -229,7 +286,7 @@ function assignmentRows(asg, cls, { fresh, uid, returnTo, counted, work, shortcu
       box.hidden = rows.length ? !box.querySelector("tr[data-state]:not([hidden])")
         : !!box.querySelector(".no-assignments") && (!!state.value || !cls.includes(text));
       if (!box.hidden) any = true;
-@@ 53 1 10 @@
+@@ 48 1 10 @@
     filters.hidden = !text && !state.value && boxes.length <= 1 && n <= 5;
     empty.hidden = !boxes.length || any;
   }
@@ -240,15 +297,15 @@ function assignmentRows(asg, cls, { fresh, uid, returnTo, counted, work, shortcu
     box.append(!asg ? el("p", { class: "muted asg-body" }, "Loading assignments…")
       : !asg.length ? el("p", { class: "muted asg-body no-assignments" }, "No assignments.")
         : assignmentRows(asg, c, { fresh, uid: user.uid, returnTo, counted, work: freshWork, shortcut }));
-@@ 57 0 1 @@
+@@ 52 0 1 @@
     newClass.classList.toggle("primary", !classes.length);
-@@ 58 1 5 @@
+@@ 53 1 5 @@
       const draft = readPreparation(user.uid, "class:" + c.id);
       const action = draft?.pending ? "Check submission" : draft ? "Continue draft" : "New assignment";
       const count = c.studentEmails?.length || 0;
       const students = count + (count === 1 ? " student" : " students");
       const box = el("div", { class: "panel teacher-class" }, [
-@@ 60 5 7 @@
+@@ 55 5 7 @@
           el("div", { class: "class-info" }, [
             el("h2", {}, c.name),
             el("a", { href: `#/t/students/${c.id}`, "aria-label": students + " in " + c.name }, students),
@@ -256,27 +313,56 @@ function assignmentRows(asg, cls, { fresh, uid, returnTo, counted, work, shortcu
           ]),
           el("a", { class: "btn assign-class" + (classes.length === 1 ? " primary" : ""),
             href: `#/t/assign/${c.id}`, "aria-label": action + " for " + c.name }, action),
-@@ 72 0 1 @@
+@@ 67 0 1 @@
     filter();
-@@ 77 2 1 @@
+@@ 69 5 1 @@
+  if (homeCache.classes) draw(homeCache.classes);
+@@ 76 2 1 @@
     classes = await listClasses();
-@@ 86 2 5 @@
-      if (page.isConnected) {
-        homeCache.asg.set(c.id, asg);
-        fillTable(boxes.get(c.id), asg, c, true);
-        filter();
-      }
-@@ 90 1 5 @@
-      if (page.isConnected) {
-        box.querySelectorAll(".asg-body").forEach(n => n.remove());
-        box.append(el("p", { class: "error asg-body" }, errMsg(e)));
-        filter();
-      }
-@@ 93 39 15 @@
-  if (page.isConnected && freshWork.length) {
+@@ 81 1 0 @@
+@@ 83 3 23 @@
+  const reads = new Map();
+  function updateOverview() {
+    if (!page.isConnected || reads.size) return;
+    totals.textContent = !classes.length || list.querySelector(".asg-body.error") ? "" :
+      classes.length + (classes.length === 1 ? " class" : " classes") +
+      " · " + freshWork.length + (freshWork.length === 1 ? " assignment" : " assignments");
     schedule(true);
-    window.addEventListener("hashchange", () => window.clearTimeout(timer), { once: true });
   }
+  async function refreshClass(c) {
+    const box = boxes.get(c.id);
+    const request = listAssignments(c.id);
+    reads.set(c.id, request);
+    let asg, failure;
+    try { asg = await request; } catch (e) { failure = e; }
+    if (!page.isConnected || reads.get(c.id) !== request) return;
+    reads.delete(c.id);
+    const focused = document.activeElement;
+    const link = box.contains(focused) && focused.closest("tr")?.querySelector(".assignment-title")?.hash;
+    freshWork = freshWork.filter(item => item.cls !== c);
+    if (failure) {
+      box.querySelectorAll(".asg-body").forEach(n => n.remove());
+      box.append(el("p", { class: "error asg-body" }, errMsg(failure)));
+    } else {
+@@ 87 4 1 @@
+      fillTable(box, asg, c, true);
+@@ 92 29 13 @@
+    filter();
+    if (link) {
+      const same = [...box.querySelectorAll("tr:not([hidden]) .assignment-title")].find(a => a.hash === link);
+      const action = same?.closest("tr").cells[focused.closest("td")?.cellIndex]?.querySelector("a,button");
+      (action || same || (box.hidden ? search : box.querySelector(".assign-class")))?.focus({ preventScroll: true });
+    }
+  }
+  window.addEventListener("hashchange", () => window.clearTimeout(timer), { once: true });
+  page.addEventListener("refresh-work", async e => {
+    const c = classes.find(item => item.id === e.detail);
+    if (!c) return;
+    await refreshClass(c);
+    updateOverview();
+@@ 122 11 13 @@
+  await Promise.all(classes.map(refreshClass));
+  updateOverview();
   // Cached rows are replaced during refresh. Restore only once, unless the teacher has moved on.
   if (returnTo && page.isConnected && document.activeElement === document.body && !window.scrollY) {
     const link = [...list.querySelectorAll(".asg-body a")].find(a => a.hash === returnTo.href);
@@ -288,14 +374,14 @@ function assignmentRows(asg, cls, { fresh, uid, returnTo, counted, work, shortcu
     target.focus({ preventScroll: true });
     target.scrollIntoView?.({ block: "center" });
   }
-@@ 135 20 4 @@
+@@ 136 20 4 @@
 function questionFilters(questions, topics, onChange, books = [], saved = {}) {
   const summary = el("summary");
   const syl = syllabusFilters(books.length ? books : booksFromQuestions(questions), update, saved);
   const skill = skillFilter(update);
-@@ 157 1 1 @@
+@@ 158 1 1 @@
   const search = el("input", { type: "search", class: "qsearch", placeholder: "Search question or source",
-@@ 162 3 21 @@
+@@ 163 3 21 @@
   for (const [control, value] of [[formSel, saved.form], [skill.sel, saved.skill], [likeSel, saved.likes]]) {
     if (value && [...control.options].some(o => o.value === value)) control.value = value;
   }
@@ -317,20 +403,20 @@ function questionFilters(questions, topics, onChange, books = [], saved = {}) {
   formSel.addEventListener("change", update);
   search.addEventListener("input", update);
   likeSel.addEventListener("change", update);
-@@ 176 1 6 @@
+@@ 177 1 6 @@
   const options = el("details", { class: "practice-filters" }, [summary,
     el("div", {}, [syl.bookSel, syl.chSel, syl.subSel, skill.node, formSel, likeSel])]);
   return { node: el("div", { class: "row bank-filters" }, [syl.picker, search, el("div", { class: "filter-actions" }, [options, clear])]), apply,
     snapshot: () => ({ book: syl.book, chapter: syl.chapter, subtopic: syl.subtopic, scopes: syl.scopes,
       form: formSel.value, search: search.value, skill: skill.skill, likes: likeSel.value }),
     get scopes() { return syl.scopes; } };
-@@ 186 2 2 @@
+@@ 187 2 2 @@
 async function loadKeys(ids, refresh = false) {
   const missing = [...new Set(ids)].filter((id) => refresh || !keyCache.has(id));
-@@ 190 0 2 @@
+@@ 191 0 2 @@
     // An offline query may omit any keys not yet cached on this device.
     if (snap.metadata?.fromCache && (refresh || snap.size !== part.length)) throw new Error("Reconnect to load answers.");
-@@ 195 0 7 @@
+@@ 196 0 7 @@
 const needsTeacher = error => /^(functions\/)?(permission-denied|unauthenticated)$/.test(error.code);
 const teacherSignIn = "Sign in with a teacher account to see answers.";
 function answerIssue(error, retry) {
@@ -338,9 +424,9 @@ function answerIssue(error, retry) {
     "Couldn’t load answers.", el("button", { type: "button", class: "btn", onclick: retry }, "Try again"),
   ]);
 }
-@@ 196 0 1 @@
+@@ 197 0 1 @@
   if (!keyCache.has(id)) return null;
-@@ 200 0 41 @@
+@@ 201 0 41 @@
 // Page only the visible results. Filtering, sampling and CSV use the full list.
 function questionPages(size, change, repeat = true) {
   let offset = 0, total = 0;
@@ -382,22 +468,22 @@ function questionPages(size, change, repeat = true) {
   };
 }
 
-@@ 201 1 1 @@
+@@ 202 1 1 @@
   const showView = beginView();
-@@ 206 0 1 @@
+@@ 207 0 1 @@
   const pages = questionPages(30, draw);
-@@ 207 1 1 @@
+@@ 208 1 1 @@
   showKeys.addEventListener("change", () => { store.set("bankShowSolutions", showKeys.checked); draw(pages.start); });
-@@ 215 1 2 @@
+@@ 216 1 2 @@
   const picks = bankPicker(user.uid, questions, () => stats?.classes || listClasses());
   async function ensureStats(id) {
-@@ 219 1 3 @@
+@@ 220 1 3 @@
       const loaded = await loadFirstAttempts();
       if (id !== drawId) return;
       stats = loaded;
-@@ 226 1 1 @@
+@@ 227 1 1 @@
   async function draw(start = 0) {
-@@ 228 1 7 @@
+@@ 229 1 7 @@
     try { await ensureStats(id); }
     catch (e) {
       if (id !== drawId) return;
@@ -405,7 +491,7 @@ function questionPages(size, change, repeat = true) {
       showStats.checked = false;
       toast(errMsg(e), "error");
     }
-@@ 234 2 12 @@
+@@ 235 2 12 @@
       if (sortSel.value === "hard") {
         listBox.replaceChildren(loading());
         try { await loadKeys(qs.filter((q) => stats.firsts.has(q.id)).map((q) => q.id)); }
@@ -418,35 +504,35 @@ function questionPages(size, change, repeat = true) {
         }
         if (id !== drawId) return;
       }
-@@ 241 3 4 @@
+@@ 242 3 4 @@
     count.textContent = `${qs.length} of ${questions.length} questions` + (on && sortSel.value ? " attempted by these students" : "");
     const page = pages.slice(qs, start);
     listBox.replaceChildren(loading());
     let issue;
-@@ 246 1 1 @@
+@@ 247 1 1 @@
       catch (e) { issue = answerIssue(e, () => draw(start)); }
-@@ 250 1 2 @@
+@@ 251 1 2 @@
       const c = renderQuestion(q, { number: pages.start + i + 1, review: showKeys.checked ? teacherReview(q.id) : null });
       picks.attach(c, q);
-@@ 259 0 1 @@
+@@ 260 0 1 @@
     if (issue) listBox.prepend(issue);
-@@ 261 1 1 @@
+@@ 262 1 1 @@
   showView(el("section", {}, [el("h1", {}, "Question bank"), f.node,
-@@ 265 1 1 @@
+@@ 266 1 1 @@
     count, pages.top, listBox, pages.bottom, picks.node]));
-@@ 271 1 1 @@
+@@ 272 1 1 @@
   const showView = beginView("Loading students' answers…");
-@@ 281 0 2 @@
+@@ 282 0 2 @@
   const picks = bankPicker(user.uid, questions, () => stats.classes);
   const pages = questionPages(100, showRows);
-@@ 291 1 6 @@
+@@ 292 1 6 @@
     const label = (n, word) => n + " " + word + (n === 1 ? "" : "s");
     info.textContent = [label(rows.length, "question"), label(firsts, "first attempt"), label(students.size, "student"),
       "Loaded " + schoolDate(new Date(stats.at), { timeStyle: "short" })].join(" · ");
     showRows();
   }
   function showRows(start = 0) {
-@@ 293 3 10 @@
+@@ 294 3 10 @@
       if (!by) return el("th", {}, label);
       const active = sort.by === by;
       const caption = active ? label + (sort.dir > 0 ? " ▲" : " ▼") : label;
@@ -457,21 +543,21 @@ function questionPages(size, change, repeat = true) {
           draw();
           body.querySelector("[aria-sort] button").focus();
         } }, caption));
-@@ 299 1 1 @@
+@@ 300 1 1 @@
     pages.slice(rows, start).forEach((r) => {
-@@ 302 1 1 @@
+@@ 303 1 1 @@
       const more = el("button", { type: "button", class: "linkbtn", "aria-expanded": "false" }, "Show");
-@@ 306 0 1 @@
+@@ 307 0 1 @@
         more.setAttribute("aria-expanded", String(!detail.hidden));
-@@ 309 0 1 @@
+@@ 310 0 1 @@
         picks.attach(c, r.q);
-@@ 316 2 1 @@
+@@ 317 2 1 @@
     body.replaceChildren(rows.length ? el("div", { class: "scroll" }, t) : el("p", { class: "muted" }, "No questions match."));
-@@ 327 3 3 @@
+@@ 328 3 3 @@
   showView(el("section", {}, [el("h1", {}, "Question stats"),
     el("p", { class: "muted" }, "Each student’s first answer counts once per question, across practice and assignments."),
     f.node, el("div", { class: "row" }, [who.node, minSel, csv, refresh]), info, pages.top, body, pages.bottom, picks.node]));
-@@ 331 0 91 @@
+@@ 332 0 91 @@
 }
 
 // The loading node belongs to this request, even after closing and reopening the same question.
@@ -563,12 +649,12 @@ function shuffledPool(questions) {
     [questions[i], questions[j]] = [questions[j], questions[i]];
   }
   return questions;
-@@ 335 1 2 @@
+@@ 336 1 2 @@
 function questionPicker(questions, topics, books, selected, draft, action, allowShuffle = false) {
   let ready = false;
-@@ 337 1 1 @@
+@@ 338 1 1 @@
   const selCount = el("strong", { "aria-live": "polite", "aria-atomic": "true" });
-@@ 339 14 85 @@
+@@ 340 14 85 @@
   const byId = new Map(questions.map((q) => [q.id, q]));
   const visibleChecks = new Map();
   const jump = el("button", { type: "button", class: "btn small pick-jump" });
@@ -654,7 +740,7 @@ function questionPicker(questions, topics, books, selected, draft, action, allow
       return el("li", { tabindex: -1 }, [
         el("span", {}, title), el("strong", {}, numbers.join(", ")), add,
       ]);
-@@ 355 0 160 @@
+@@ 356 0 160 @@
   const randN = el("input", { type: "number", min: 1, max: 40, value: draft?.filters?.count || 5, required: true, "aria-label": "Number of random questions", style: "width:5em" });
   if (draft) randN.addEventListener("change", () => draft.save());
   const undo = el("button", { type: "button", class: "linkbtn undo-draw", hidden: true });
@@ -815,7 +901,7 @@ function questionPicker(questions, topics, books, selected, draft, action, allow
     onPreview?.(inspect);
   }
   const pages = questionPages(100, showChoices, false);
-@@ 356 3 9 @@
+@@ 357 3 9 @@
     if (ready) draft?.save();
     filtered = exclude && skip.checked ? f.apply().filter(q => !omit.has(q.id)) : f.apply();
     drawCoverage();
@@ -825,20 +911,20 @@ function questionPicker(questions, topics, books, selected, draft, action, allow
     visibleChecks.clear();
     listBox.scrollTop = 0;
     listBox.replaceChildren(...pages.slice(filtered, start).map((q) => {
-@@ 360 0 1 @@
+@@ 361 0 1 @@
       visibleChecks.set(q.id, box);
-@@ 364 0 1 @@
+@@ 365 0 1 @@
         if (box.checked) selBox.scrollTop = selBox.scrollHeight;
-@@ 365 2 2 @@
+@@ 366 2 2 @@
       const preview = el("div", { class: "preview", tabindex: -1 });
       const toggle = el("button", { class: "linkbtn", type: "button", "aria-expanded": "false" }, "preview");
-@@ 368 6 5 @@
+@@ 369 6 5 @@
         const show = toggle.getAttribute("aria-expanded") !== "true";
         toggle.setAttribute("aria-expanded", String(show));
         toggle.textContent = show ? "close" : "preview";
         if (show) previewWithAnswer(preview, q);
         else preview.replaceChildren();
-@@ 380 7 29 @@
+@@ 381 7 29 @@
   const randBtn = el("button", { class: "btn small", type: "button" });
   function labelDraw() {
     const left = remaining.length;
@@ -868,9 +954,9 @@ function questionPicker(questions, topics, books, selected, draft, action, allow
   complete.addEventListener("click", () => addQuestions(true));
   if (draft) draft.snapshot = () => ({ ...f.snapshot(), count: randN.value,
     ...(exclude && { omit: [...omit], skipOriginal: skip.checked, followUp }) });
-@@ 388 0 1 @@
+@@ 389 0 1 @@
   ready = true;
-@@ 389 5 10 @@
+@@ 390 5 10 @@
     unavailable: () => selected.some(id => !byId.has(id)),
     question: id => byId.get(id),
     returnFromPrint,
@@ -881,7 +967,7 @@ function questionPicker(questions, topics, books, selected, draft, action, allow
         coverage, pages.top, listBox]),
       el("div", { class: "panel sticky" }, [reviewHead, gaps, selBox, restore, summary,
         shuffle ? el("div", { class: "paper-order" }, [action, shuffle]) : action]),
-@@ 399 0 8 @@
+@@ 400 0 8 @@
 async function assignmentReceipt(ref) {
   try {
     const snap = await getDoc(ref);
@@ -890,9 +976,9 @@ async function assignmentReceipt(ref) {
   return null;
 }
 
-@@ 400 1 1 @@
+@@ 401 1 1 @@
   const showView = beginView();
-@@ 402 1 25 @@
+@@ 403 1 25 @@
   if (!classes.length) return showView(el("section", {}, [el("p", {}, "Create a class first."), el("a", { class: "btn", href: "#/t/class/new" }, "New class")]));
   let classId = presetClassId;
   if (!classId) {
@@ -918,14 +1004,14 @@ async function assignmentReceipt(ref) {
         el("a", { href: `#/t/results/${classId}/${pending}` }, "View assignment")]));
     }
   }
-@@ 404 9 6 @@
+@@ 405 9 6 @@
   const classSel = el("select", {}, classes.map(c => el("option", { value: c.id, selected: c.id === classId }, c.name)));
   const title = el("input", { type: "text", placeholder: "e.g. Kinematics 1" });
   const dueInput = el("input", { type: "datetime-local", value: defaultDue() });
   const reveal = el("select", {}, [el("option", { value: "after_submit" }, "After submission"),
     el("option", { value: "after_due" }, "After the deadline"),
     el("option", { value: "manual" }, "When I release them")]);
-@@ 414 3 63 @@
+@@ 415 3 63 @@
   const draft = preparation(user.uid, "class:" + classId, { title, due: dueInput, reveal }, selected,
     () => assignmentBuilder(user, classId));
   const save = el("button", { class: "btn primary assign-now", type: "button" });
@@ -989,7 +1075,7 @@ async function assignmentReceipt(ref) {
     if (isNaN(dueAt)) return fixField(dueInput, "Set a due date and time.");
     return dueAt;
   }
-@@ 418 4 9 @@
+@@ 419 4 9 @@
     const dueAt = validAssignment();
     if (!dueAt || save.disabled) return;
     // A deadline can pass while the teacher is reviewing the assignment.
@@ -999,7 +1085,7 @@ async function assignmentReceipt(ref) {
       return;
     }
     if (confirmation.open) confirmation.close();
-@@ 423 0 35 @@
+@@ 424 0 35 @@
     save.textContent = "Creating assignment…";
     editor.inert = true;
     const ref = doc(collection(db, "classes", classId, "assignments"));
@@ -1035,9 +1121,9 @@ async function assignmentReceipt(ref) {
       check();
     } }, "Check again");
     const notice = el("p", { role: "status", hidden: true, class: "error" }, ["Could not confirm this assignment. ", retry]);
-@@ 424 1 1 @@
+@@ 425 1 1 @@
       await setDoc(ref, {
-@@ 428 3 7 @@
+@@ 429 3 7 @@
       done();
     } catch {
       if (!editor.isConnected) return;
@@ -1045,7 +1131,7 @@ async function assignmentReceipt(ref) {
       await check();
       if (notice.isConnected && !notice.hidden) notice.scrollIntoView?.({ block: "center" });
     }
-@@ 433 5 95 @@
+@@ 434 5 95 @@
   const builder = pk.layout(target);
   const picker = builder.querySelector(".pick-panel");
   const selection = builder.querySelector(".sticky");
@@ -1141,7 +1227,7 @@ async function assignmentReceipt(ref) {
     el("h2", {}, "Review assignment"), el("div", { class: "review-paper" }, [details, printDraft]), target,
     el("div", { class: "row" }, [
       el("button", { type: "button", class: "btn", autofocus: true, onclick: () => confirmation.close() }, "Back to editing"), save,
-@@ 439 2 47 @@
+@@ 440 2 47 @@
   ]);
   const review = el("button", { type: "button", class: "btn primary review-assignment", "aria-haspopup": "dialog",
     onclick: () => {
@@ -1189,7 +1275,7 @@ async function assignmentReceipt(ref) {
     builder, confirmation,
   ]);
   showView(editor);
-@@ 444 0 8 @@
+@@ 445 0 8 @@
 function paperPageOptions() {
   return el("select", { "aria-label": "Teacher pages" }, [
     el("option", { value: "key" }, "Answer key"),
@@ -1198,9 +1284,9 @@ function paperPageOptions() {
   ]);
 }
 
-@@ 446 1 1 @@
+@@ 447 1 1 @@
  * then preview and print. Always start an assignment printout from the original order.
-@@ 449 1 29 @@
+@@ 450 1 29 @@
   const showView = beginView();
   const pages = paperPageOptions();
   if (!assignmentId) return editPaper(user, showView, pages);
@@ -1230,18 +1316,18 @@ function paperPageOptions() {
 const defaultPaperTitle = "Physics — Multiple-choice questions";
 
 async function editPaper(user, showView, pages, source) {
-@@ 451 2 2 @@
+@@ 452 2 2 @@
   const selected = [...(source?.questionIds || [])];
   const title = el("input", { type: "text", placeholder: defaultPaperTitle, value: source?.title || "" });
-@@ 455 5 1 @@
+@@ 456 5 1 @@
   const box = (label, on) => {
-@@ 461 1 1 @@
+@@ 462 1 1 @@
     return { input: i, node: el("label", { class: "check" }, [i, " " + label]) };
-@@ 467 3 0 @@
-@@ 471 1 2 @@
+@@ 468 3 0 @@
+@@ 472 1 2 @@
   const draft = source ? null : preparation(user.uid, "paper", { title, subtitle, minutes, pages,
     ...Object.fromEntries(Object.entries(opt).map(([name, item]) => [name, item.input])) }, selected, () => paperBuilder(user));
-@@ 473 0 17 @@
+@@ 474 0 17 @@
   const pk = questionPicker(questions, topics, books, selected, draft, previewBtn, true);
   const changes = el("span");
   const settings = el("details", { class: "paper-settings" }, [
@@ -1259,39 +1345,39 @@ async function editPaper(user, showView, pages, source) {
   }
   settings.addEventListener("input", describeSettings);
   describeSettings();
-@@ 474 8 4 @@
+@@ 475 8 4 @@
     el("div", { class: "builder-title" }, [el("h1", {}, "Printable paper"), draft?.node]),
     source ? el("p", { class: "muted" }, "Edits affect this printout only.") : null,
     el("div", { class: "formgrid paper-heading" }, [el("label", {}, ["Title", title]), settings]),
     pk.layout(),
-@@ 483 2 6 @@
+@@ 484 2 6 @@
   previewBtn.addEventListener("click", () => {
     if (!minutes.checkValidity()) {
       settings.open = true;
       minutes.reportValidity();
       return;
     }
-@@ 487 3 0 @@
-@@ 491 1 5 @@
+@@ 488 3 0 @@
+@@ 492 1 5 @@
       const qs = selected.map((id) => byId.get(id));
       if (qs.some((q) => !q)) throw new Error("Remove or replace unavailable questions before previewing the paper.");
       // Capture the mapping before returning to the editor. Zero means print only.
       const original = new Map(source?.questionIds?.map((id, i) => [id, i + 1]));
       const online = original.size ? selected.map(id => original.get(id) || 0) : null;
-@@ 493 1 2 @@
+@@ 494 1 2 @@
         online: online?.some((n, i) => n !== i + 1) ? online : null,
         title: title.value.trim() || defaultPaperTitle, subtitle: subtitle.value.trim(),
-@@ 496 3 3 @@
+@@ 497 3 3 @@
         pages,
       }, pk.returnFromPrint(editor, previewBtn));
     } catch (e) { if (editor.isConnected) toast(errMsg(e), "error"); }
-@@ 501 1 1 @@
+@@ 502 1 1 @@
   showView(editor);
-@@ 504 1 1 @@
+@@ 505 1 1 @@
 function letterGrid(n, fill, online) {
-@@ 506 0 1 @@
+@@ 507 0 1 @@
   const row = label => el("tr", {}, online ? el("th", { scope: "row" }, label) : null);
-@@ 507 3 8 @@
+@@ 508 3 8 @@
     const nums = row("Paper"), cells = row("Answer"), refs = online ? row("Online") : null;
     cells.className = "paper-answers";
     for (let i = r; i < Math.min(n, r + 10); i++) {
@@ -1300,15 +1386,15 @@ function letterGrid(n, fill, online) {
       if (refs) refs.append(el("td", {}, String(online[i] || "—")));
     }
     t.append(el("tbody", {}, [nums, cells, refs]));
-@@ 514 2 2 @@
+@@ 515 2 2 @@
 /** Start every preview on the student paper. Staff pages are fetched only on request. */
 export function showPaper(cfg, onBack, render = mount) {
-@@ 518 1 4 @@
+@@ 519 1 4 @@
   const back = cfg.fromAssignment ? el("div", { class: "paper-actions" }, [
     el("a", { href: "#/t", class: "x-back" }, "← Classes"),
     el("button", { class: "btn", type: "button", onclick: onBack }, "Edit printout"),
   ]) : el("button", { class: "btn", type: "button", onclick: onBack }, cfg.returnLabel || "← Back to edit");
-@@ 520 0 54 @@
+@@ 521 0 54 @@
   const paper = el("div", { class: "paper" });
   const school = el("div", { class: "paper-school" });
   const { pages, online } = cfg;
@@ -1363,25 +1449,25 @@ export function showPaper(cfg, onBack, render = mount) {
     const affected = qs.flatMap((q, i) => isMissing(q, i) ? ["Q" + (i + 1)] : []);
     return !affected.length || confirm("Missing figures in " + affected.join(", ") + ". Continue without them?");
   }
-@@ 521 1 2 @@
+@@ 522 1 2 @@
     setBusy(true); wordBtn.textContent = "Preparing Word file…";
     status.hidden = true;
-@@ 523 1 6 @@
+@@ 524 1 6 @@
       const buildPaperDocx = await loadWord().catch(() => null);
       if (!buildPaperDocx) {
         status.textContent = "Couldn’t load Word export. Check your connection and choose Download Word again.";
         status.hidden = false;
         return;
       }
-@@ 527 0 1 @@
+@@ 528 0 1 @@
         if (!paper.isConnected) return;
-@@ 535 3 5 @@
+@@ 536 3 5 @@
       if (!paper.isConnected) return;
       const { blob, missing } = await buildPaperDocx({ ...cfg, ...include(),
         questions: qs.map((q) => ({ ...q, sourceLabel: sourceLabel(q) })), keys: teacher ? keys : new Map(), figures });
       if (!paper.isConnected || !verifyFigures(q => missing.has(q.id))) return;
       const name = fileName() + ".docx";
-@@ 541 4 9 @@
+@@ 542 4 9 @@
       status.textContent = missing.size ? "Word file ready with missing figures." : "Word file ready.";
       status.hidden = false;
     } catch (error) {
@@ -1391,13 +1477,13 @@ export function showPaper(cfg, onBack, render = mount) {
       status.hidden = false;
     }
     finally { setBusy(false); wordBtn.textContent = "Download Word (.docx)"; }
-@@ 546 3 0 @@
-@@ 550 1 1 @@
+@@ 547 3 0 @@
+@@ 551 1 1 @@
     school,
-@@ 558 1 2 @@
+@@ 559 1 2 @@
   const rows = qs.map((q, i) => enablePaperZoom(renderPrintQuestion(q, i + 1, { showSource: cfg.source }), "Question " + (i + 1)));
   paper.append(...rows);
-@@ 560 4 11 @@
+@@ 561 4 11 @@
   function linkPage(section, label, count) {
     const jump = el("button", { type: "button", class: "linkbtn", onclick: () => {
       backToOptions.focus({ preventScroll: true });
@@ -1409,7 +1495,7 @@ export function showPaper(cfg, onBack, render = mount) {
     } }, "↑ Print options");
     section.prepend(backToOptions);
     jumps.append(jump);
-@@ 565 6 23 @@
+@@ 566 6 23 @@
   // Link positions on this printout, even if the online order was different.
   function pairSolution(i, heading) {
     const number = rows[i].querySelector(".pq-num");
@@ -1433,7 +1519,7 @@ export function showPaper(cfg, onBack, render = mount) {
     paper.querySelectorAll(".paper-key, .paper-sols").forEach(section => {
       window.MathJax?.typesetClear?.([section]);
       section.remove();
-@@ 572 1 27 @@
+@@ 573 1 27 @@
     if (!teacher) return;
     const missing = qs.flatMap((q, i) => keys.get(q.id).answer ? [] : ["Q" + (i + 1)]);
     const { key, solutions } = include();
@@ -1461,15 +1547,15 @@ export function showPaper(cfg, onBack, render = mount) {
       typeset(sec);
     }
     if (missing.length) jumps.append(el("span", { role: "status" }, "No valid answer for " + missing.join(", ") + "."));
-@@ 574 0 1 @@
+@@ 575 0 1 @@
   selectCopy(false);
-@@ 575 1 3 @@
+@@ 576 1 3 @@
     setBusy(true);
     status.textContent = "Preparing printout…";
     status.hidden = false;
-@@ 577 1 1 @@
+@@ 578 1 1 @@
     await Promise.race([Promise.all(imgs.map((im) => im.complete && (im.src || !im.classList.contains("figure")) ? null : new Promise((r) => { im.addEventListener("load", r, { once: true }); im.addEventListener("error", r, { once: true }); }))),
-@@ 579 3 18 @@
+@@ 580 3 18 @@
     const ready = await typeset(paper);
     await document.fonts?.ready;
     setBusy(false);
@@ -1488,10 +1574,10 @@ export function showPaper(cfg, onBack, render = mount) {
       try { window.print(); }
       finally { document.title = title; }
     }
-@@ 583 4 1 @@
+@@ 584 4 1 @@
   if (render(el("div", {}, [bar, paper]))) document.body.classList.add("printmode");
-@@ 590 1 0 @@
-@@ 598 20 24 @@
+@@ 591 1 0 @@
+@@ 599 20 24 @@
 function teacherStandings(r) {
   if (!r.rows.length) return [el("p", { class: "muted" }, "No points in this period yet.")];
   const columns = ["Practice sets", "Assignments", "Explain cards", "Check-in bonuses", "Email"];
@@ -1516,7 +1602,7 @@ function teacherStandings(r) {
       }
       toggle.setAttribute("aria-expanded", String(!!extra));
     };
-@@ 619 2 9 @@
+@@ 620 2 9 @@
   const n = r.rows.length;
   return [el("p", { class: "muted" }, `${r.title || r.form} · ${n} student${n === 1 ? "" : "s"} with points`), table];
 }
@@ -1526,20 +1612,20 @@ export async function leaderboardView() {
   const picker = await teacherBoardPicker();
   const { controls, body, refresh } = boardControls(picker, teacherStandings);
   const rebuild = el("button", { class: "btn small", type: "button" }, "Recount from results");
-@@ 624 2 4 @@
+@@ 625 2 4 @@
     try {
       const r = await api.rebuildLeaderboards({});
       if (rebuild.isConnected) { toast(`Recounted points for ${r.students} students.`); refresh(); }
     } catch (e) { toast(errMsg(e), "error"); }
-@@ 628 4 5 @@
+@@ 629 4 5 @@
   const help = pointsPanel(true);
   help.querySelector("h2").textContent = "Scoring and recount";
   help.append(el("p", {}, "Students see the top 10 and their own rank. Their class name sets their form (e.g. 4A → F4)."),
     el("p", {}, "% correct includes practice and assignments in the selected period. Recount to include older results."), rebuild);
   if (showView(el("section", { class: "leaderboard teacher-board" }, [el("h1", {}, "Leaderboard"), controls, help, body]))) refresh();
-@@ 639 1 1 @@
+@@ 640 1 1 @@
   if (a.reveal === "after_due") return !a.dueAt || +toDate(a.dueAt) <= now;
-@@ 642 2 42 @@
+@@ 643 2 42 @@
 
 // Choose topics independently of slides. The preview and draft use the
 // same shuffled pool, so a shared question counts just once.
@@ -1582,7 +1668,7 @@ function chooseFollowUp(host, choices, pool, existing) {
     }, { once: true });
     dialog.showModal();
   });
-@@ 646 2 66 @@
+@@ 647 2 66 @@
 // Keep the class totals and export independent of the private follow-up list.
 function submissionView(table, rows, qids, answers) {
   const heading = el("h2", { tabindex: -1 }, "Submissions");
@@ -1649,12 +1735,12 @@ function submissionView(table, rows, qids, answers) {
 }
 
 async function readResults(classId, assignmentId) {
-@@ 649 1 1 @@
+@@ 650 1 1 @@
   if (!cSnap.exists() || !aSnap.exists()) return null;
-@@ 654 2 2 @@
+@@ 655 2 2 @@
     getDocs(assignmentAttempts(classId, assignmentId)),
     assignmentFeedback(classId, assignmentId).catch((e) => { console.warn(e); return null; }),
-@@ 664 0 16 @@
+@@ 665 0 16 @@
   return { cls, a, qids, questions, attemptsSnap, fbk, answers, solutions,
     cached: [cSnap, aSnap, attemptsSnap].some(s => s.metadata?.fromCache) };
 }
@@ -1671,7 +1757,7 @@ export async function resultsView(user, classId, assignmentId, updated) {
   const data = updated || await readResults(classId, assignmentId);
   if (!data) return showView(el("p", { class: "error" }, "Not found."));
   const { cls, a, qids, questions, attemptsSnap, fbk, answers, solutions } = data;
-@@ 667 2 30 @@
+@@ 668 2 30 @@
   // Keep the assignment URL and both tables intact. Move the rendered
   // question into the dialog so figures and worked solutions are reused.
   function showQuestion(number, source, feedbackFirst = false) {
@@ -1702,11 +1788,11 @@ export async function resultsView(user, classId, assignmentId, updated) {
       class: "linkbtn", type: "button", "aria-haspopup": "dialog", "aria-label": "View question " + (i + 1),
       onclick: e => showQuestion(i + 1, e.currentTarget),
     }, `Q${i + 1}`)))));
-@@ 670 0 1 @@
+@@ 671 0 1 @@
   const studentRows = [];
-@@ 672 0 1 @@
+@@ 673 0 1 @@
   const changed = new Map();
-@@ 675 2 9 @@
+@@ 676 2 9 @@
     const name = studentLabel(cls, email, at?.name);
     const prefix = cls.name + " ";
     const label = name.startsWith(prefix)
@@ -1716,9 +1802,9 @@ export async function resultsView(user, classId, assignmentId, updated) {
     const timeClass = at?.late ? "late" : "muted";
     cells[0].append(el("small", { class: "submission-time " + timeClass }, submittedText));
     if (!at) { cells.push(el("td", { class: "muted" }, "—"), el("td", { class: timeClass }, submittedText)); qids.forEach(() => cells.push(el("td", {}))); }
-@@ 680 0 1 @@
+@@ 681 0 1 @@
         "aria-label": "Reset submission for " + studentLabel(cls, email, at.name),
-@@ 681 3 20 @@
+@@ 682 3 20 @@
           if (!confirm(`Reset ${studentLabel(cls, email, at.name)}’s submission for “${a.title}” (${at.score}/${at.total})? This deletes their answers so they can try again.`)) return;
           reset.disabled = true;
           reset.textContent = "Resetting…";
@@ -1739,37 +1825,37 @@ export async function resultsView(user, classId, assignmentId, updated) {
               toast(errMsg(e), "error");
             }
           }
-@@ 685 1 2 @@
+@@ 686 1 2 @@
       const scoreCell = el("td", {}, [`${at.score}/${at.total} `, reset]);
       cells.push(scoreCell, el("td", { class: at.late ? "late" : "" }, submittedText));
-@@ 691 1 3 @@
+@@ 692 1 3 @@
         const state = !r ? "Blank" : !answers[id] ? "Unmarked" : ok ? "Correct" : "Incorrect";
         cells.push(el("td", { class: `cell ${!r ? "blank" : !answers[id] ? "" : ok ? "ok" : "no"}`,
           "aria-label": [r, state].filter(Boolean).join(", "), title: state }, r || "·"));
-@@ 693 0 6 @@
+@@ 694 0 6 @@
       // Count the highlighted cells for comparison only. The saved mark is authoritative.
       const matches = cells.filter(c => c.classList.contains("ok")).length;
       if (completeKey && matches !== at.score) {
         changed.set(email, matches);
         scoreCell.append(el("div", { class: "muted small" }, `Current key: ${matches}/${qids.length}`));
       }
-@@ 694 1 3 @@
+@@ 695 1 3 @@
     const row = el("tr", { class: at ? "" : "missing" }, cells);
     table.append(row);
     studentRows.push({ row, at });
-@@ 697 2 2 @@
+@@ 698 2 2 @@
     .concat(qids.map((id, i) => el("td", {}, submitted && answers[id] ? `${pct(correctCount[i], submitted)}%` : "—")))));
   if (fbk?.size) {
-@@ 712 1 1 @@
+@@ 713 1 1 @@
     rows.push(["", "", "(current answer key)", "", "", "", "", "", "", ...qids.map((id) => answers[id] || "")]);
-@@ 717 0 6 @@
+@@ 718 0 6 @@
     }
     // Keep all existing CSV columns in place for users' spreadsheets.
     if (changed.size || !completeKey) {
       rows[0].push("current_key_matches");
       rows[1].push("");
       students.forEach((email, i) => rows[i + 2].push(completeKey ? (changed.get(email) ?? byEmail.get(email)?.score ?? "") : ""));
-@@ 724 8 34 @@
+@@ 725 8 34 @@
   const found = new Map(questions.map((q) => [q.id, q]));
   const items = [];
   const excluded = new Map();
@@ -1804,8 +1890,8 @@ export async function resultsView(user, classId, assignmentId, updated) {
       },
     }, byEmail);
     if (sum) card.append(sum);
-@@ 733 1 0 @@
-@@ 735 2 83 @@
+@@ 734 1 0 @@
+@@ 736 2 83 @@
   // Use all the original tags, keeping duplicate concepts and question numbers together.
   const prepare = async (picks, current) => {
     const bank = await getAllQuestions();
@@ -1889,20 +1975,20 @@ export async function resultsView(user, classId, assignmentId, updated) {
     if (automatic && a.reveal === "after_due") discussion?.deadlinePassed();
     if (!editBox.hidden) previewTiming();
   }
-@@ 738 0 5 @@
+@@ 739 0 5 @@
     if (!editBox.hidden || revealState(scheduled)) return syncRelease();
     const accepted = a.released || confirm(`Release answers for “${a.title}” now? Students who have submitted will be able to see the solutions.`);
     // A native confirmation can outlast the scheduled release.
     if (!accepted || revealState(scheduled)) return syncRelease();
     release.disabled = editBtn.disabled = true;
-@@ 739 2 4 @@
+@@ 740 2 4 @@
       await updateDoc(aRef, { released: !a.released });
       if (!release.isConnected) return;
       toast(!a.released || revealState(scheduled) ? "Answers released."
         : a.reveal === "after_due" ? "Answers hidden until the deadline." : "Answers hidden.");
-@@ 742 1 1 @@
+@@ 743 1 1 @@
     } catch (e) { release.disabled = editBtn.disabled = false; if (release.isConnected) toast(errMsg(e), "error"); }
-@@ 746 2 25 @@
+@@ 747 2 25 @@
   // An after-submit answer is private until the whole class has submitted.
   // Recheck at presentation time in case the release setting has changed.
   const enrolled = cls.studentEmails || [];
@@ -1928,7 +2014,7 @@ export async function resultsView(user, classId, assignmentId, updated) {
     }
     return latest;
   };
-@@ 749 3 18 @@
+@@ 750 3 18 @@
   const dueIn = el("input", { type: "datetime-local", value: hkMinute(toDate(a.dueAt) || new Date()) });
   const currentRule = a.released ? "released" : a.reveal || "after_submit";
   const rules = [["after_submit", "After submission"], ["after_due", "After the deadline"], ["manual", "When I release them"]];
@@ -1947,7 +2033,7 @@ export async function resultsView(user, classId, assignmentId, updated) {
   }
   dueIn.addEventListener("input", previewTiming);
   revIn.addEventListener("change", previewTiming);
-@@ 753 4 12 @@
+@@ 754 4 12 @@
   const delBtn = el("button", { class: "btn small danger", type: "button" }, "Delete assignment");
   const closeEdit = () => {
     refresh.hidden = false;
@@ -1960,9 +2046,9 @@ export async function resultsView(user, classId, assignmentId, updated) {
     el("div", { class: "formgrid assignment-fields" }, [el("label", {}, ["Title", tIn]), el("label", {}, [outsideHKTime ? "Due (HKT)" : "Due", dueIn]), el("label", {}, ["Answers", revIn])]),
     preview,
     el("div", { class: "row" }, [saveEdit, el("button", { class: "btn", type: "button", onclick: closeEdit }, "Cancel"), delBtn])]);
-@@ 758 1 1 @@
+@@ 759 1 1 @@
     const due = readDeadline(dueIn.value);
-@@ 763 1 9 @@
+@@ 764 1 9 @@
       const changes = { editedBy: user.email, editedAt: serverTimestamp() };
       if (tIn.value.trim() !== a.title) changes.title = tIn.value.trim();
       if (dueIn.value !== dueIn.defaultValue) changes.dueAt = Timestamp.fromDate(due);
@@ -1972,10 +2058,10 @@ export async function resultsView(user, classId, assignmentId, updated) {
           !confirm("These changes will reveal answers and solutions to students who have submitted. Save changes?")) return;
       await updateDoc(aRef, changes);
       if (!editBox.isConnected) return;
-@@ 766 1 2 @@
+@@ 767 1 2 @@
     } catch (e) { if (editBox.isConnected) toast(errMsg(e), "error"); }
     finally { saveEdit.disabled = false; }
-@@ 768 2 11 @@
+@@ 769 2 11 @@
   const editBtn = el("button", { class: "btn small", type: "button", "aria-expanded": "false", onclick: () => {
     tIn.value = a.title;
     dueIn.value = dueIn.defaultValue;
@@ -1987,7 +2073,7 @@ export async function resultsView(user, classId, assignmentId, updated) {
     tIn.focus({ preventScroll: true });
     editBox.scrollIntoView?.({ block: "nearest" });
   } }, "Edit");
-@@ 771 3 8 @@
+@@ 772 3 8 @@
     if (!confirm(`Delete “${a.title}”?\n\nStudents who submitted will be able to see the answers and solutions, even if hidden now. They keep their scores and points. The assignment will disappear from Learn and your dashboard.`)) return;
     delBtn.disabled = true;
     try {
@@ -1996,7 +2082,7 @@ export async function resultsView(user, classId, assignmentId, updated) {
       toast("Assignment deleted. Submitted results are kept.");
       location.hash = "#/t";
     } catch (e) { delBtn.disabled = false; if (delBtn.isConnected) toast(errMsg(e), "error"); }
-@@ 775 5 78 @@
+@@ 776 5 78 @@
   // Only keep navigation choices on this history entry. Rebuild results from current data.
   const saved = history.state?.lesson;
   const route = `#/t/results/${classId}/${assignmentId}`;
@@ -2075,7 +2161,7 @@ export async function resultsView(user, classId, assignmentId, updated) {
     !completeKey ? el("p", { class: "notice" }, "Some answers are unavailable. Those questions have no correct percentage.")
       : changed.size ? el("p", { class: "notice" }, "Scores and the average are from submission. Question colours and percentages use the current answer key.") : null,
     ...groups.map(g => g.content),
-@@ 781 0 74 @@
+@@ 782 0 74 @@
   if (!mounted) return;
   cancelResultsTimer();
   syncRelease();
@@ -2150,11 +2236,11 @@ export async function resultsView(user, classId, assignmentId, updated) {
     submissions.list.scrollLeft = group.left || 0;
     if (updated) submissions.list.scrollTop = group.top || 0;
   }
-@@ 784 15 0 @@
-@@ 810 34 2 @@
+@@ 785 15 0 @@
+@@ 811 34 2 @@
   box.append(classes.length ? t : el("p", { class: "muted" }, "No classes yet."),
     el("div", { class: "roster-actions" }, [el("a", { class: "btn small", href: "#/t/class/new" }, "New class"), pasteLink()]));
-@@ 870 1 1 @@
+@@ 871 1 1 @@
   const showView = beginView();
-@@ 969 1 1 @@
+@@ 970 1 1 @@
   showView(el("section", { class: "narrow" }, [

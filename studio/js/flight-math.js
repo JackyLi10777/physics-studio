@@ -1,4 +1,4 @@
-import { el } from "./ui.js?v=202612302233";
+import { el } from "./ui.js?v=202701022230";
 
 // The lab owns these example values. A question may give a different height,
 // a different value of g, or no numbers at all.

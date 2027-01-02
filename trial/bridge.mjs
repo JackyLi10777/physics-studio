@@ -6,6 +6,7 @@ export {getFirestore, connectFirestoreEmulator, collection,doc,documentId,where,
 export {getStorage, connectStorageEmulator,ref} from '/storage.mjs';
 export {GoogleAuthProvider,connectAuthEmulator} from '/auth.mjs';
 const role = new URLSearchParams(location.search).get('as');
+const reference = location.pathname === '/reference/';
 const u = role==='student'?{uid:'p0',email:'trial0@students.example',displayName:'Alex Lee'}:role==='teacher'?{uid:'t1',email:'demo-teacher@staff.example',displayName:'Ms Lam'}:null;
 export const getAuth=()=>({currentUser:u}),onAuthStateChanged=(a,f)=>setTimeout(()=>f(u),0);
 export const signOut=()=>{location.href='/'},signInWithPopup=()=>{location.href='/?as=student#/'};
@@ -42,7 +43,7 @@ const app = document.getElementById('app');
 if (app && other) new MutationObserver(matchAssignment).observe(app, {childList:true});
 
 // Let two visible trial windows share updates without polling or interrupting a quiz.
-const work = typeof BroadcastChannel === 'function' ? new BroadcastChannel('physics-studio-work') : null;
+const work = !reference && typeof BroadcastChannel === 'function' ? new BroadcastChannel('physics-studio-work') : null;
 if (work) work.onmessage = ({data}) => {
  if (role === 'student') {
   if (data?.reset && !data.reset.attemptId.endsWith('_p0')) return;
@@ -63,22 +64,31 @@ if (work) work.onmessage = ({data}) => {
    receipt?.dispatchEvent(event());
   }
  }
+ if (role === 'teacher' && data?.changedClass) {
+  document.querySelector('.teacher-home')?.dispatchEvent(new CustomEvent('refresh-work', {detail:data.changedClass}));
+ }
  if (role === 'teacher' && data?.assignment && !data.submitted) {
   document.querySelector('.projector .lesson-view')?.dispatchEvent(new CustomEvent('refresh-work', {detail:data.assignment}));
  }
- if (role === 'teacher' && data?.submitted) {
-  const link = [...document.querySelectorAll('a.assignment-title')].find(a => a.hash === data.submitted);
+ if (role === 'teacher' && (data?.submitted || data?.reset)) {
+  const matches = hash => data.submitted ? hash === data.submitted : hash.endsWith('/' + data.assignment);
+  const link = [...document.querySelectorAll('a.assignment-title')].find(a => matches(a.hash));
   link?.closest('tr')?.querySelector('.submission-count')?.dispatchEvent(new Event('refresh-count'));
-  if (location.hash === data.submitted) document.querySelector('.teacher-results .submission-update')?.dispatchEvent(new Event('refresh-count'));
+  if (matches(location.hash)) document.querySelector('.teacher-results .submission-update')?.dispatchEvent(new Event('refresh-count'));
  }
 };
 async function ask(op,...args){
+ // The original student home usually saves its daily reading choice on open.
+ if (reference && !['getDoc','getDocs','count'].includes(op)) return;
  const response=await fetch('/rpc',{method:'POST',headers:{'Content-Type':'application/json','X-Physics':'trial'},body:JSON.stringify({role,op,args})});
  const data=JSON.parse(await response.text(),(k,v)=>v&&typeof v._ms==='number'?new Timestamp(v._ms):v);
  if(data.error)throw Object.assign(Error(data.error),{code:data.code});
  const changed = ['setDoc','updateDoc','deleteDoc'].includes(op) &&
   /^classes\/[^/]+\/assignments\/[^/]+$/.test(args[0]?.path);
- if (changed) work?.postMessage({assignment:args[0].path.split('/').pop()});
+ if (changed) {
+  const [,changedClass,,assignment] = args[0].path.split('/');
+  work?.postMessage({changedClass,assignment});
+ }
  if (op === 'call' && args[0] === 'submitAnswers' && args[1]?.assignmentId) {
   const {classId,assignmentId} = args[1];
   work?.postMessage({submitted:'#/t/results/'+classId+'/'+assignmentId, assignment:assignmentId});

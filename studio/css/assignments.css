@@ -72,7 +72,7 @@
   .student-home .study-work { width:100%; max-width:none; }
 }
 @media (min-width:1070px) {
-  body[data-view=student] { --work-rail:clamp(224px,18.5vw,268px); }
+  body[data-view=student] { --work-rail:clamp(14rem,18.5vw,16.75rem); }
   body[data-view=student].signed-in:not(:has(.projector)) { --rail:var(--work-rail); }
   body[data-view=student] #nav .navlink { gap:.62rem; padding-inline:.6rem; font-size:clamp(1rem,1.2vw,1.16rem); }
 }

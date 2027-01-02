@@ -1,4 +1,4 @@
-import { el, svg } from "./ui.js?v=202612302233";
+import { el, svg } from "./ui.js?v=202701022230";
 
 export function batteryLab(body, _topic, reading) {
   // Ideal meters. The same cell supplies every external load.

@@ -1,5 +1,5 @@
-import { tourButton } from "./tour.js?v=202612302233";
-import { el } from "./ui.js?v=202612302233";
+import { tourButton } from "./tour.js?v=202701022230";
+import { el } from "./ui.js?v=202701022230";
 
 // Each scope names a whole book, a chapter, or a subtopic. Skills, form and
 // popularity still narrow the union. Grouping the options keeps the same

@@ -1,9 +1,9 @@
-import { tourButton } from "./tour.js?v=202612302233";
-import { projectionRoute } from "./chrome.js?v=202612302233";
-import { el, pct, typeset, errMsg } from "./ui.js?v=202612302233";
-import { solutionText } from "./figures.js?v=202612302233";
-import { renderQuestion, subtopicLabel } from "./questions.js?v=202612302233";
-import { inquiryButton } from "./inquiry.js?v=202612302233";
+import { tourButton } from "./tour.js?v=202701022230";
+import { projectionRoute } from "./chrome.js?v=202701022230";
+import { el, pct, typeset, errMsg } from "./ui.js?v=202701022230";
+import { solutionText } from "./figures.js?v=202701022230";
+import { renderQuestion, subtopicLabel } from "./questions.js?v=202701022230";
+import { inquiryButton } from "./inquiry.js?v=202701022230";
 
 // Route tab changes to the current slide without retaining closed lessons.
 document.addEventListener("visibilitychange", () => {

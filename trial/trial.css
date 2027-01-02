@@ -1,0 +1,72 @@
+/* The demo takes the place of the school switcher, leaving a single navigation band. */
+.try {
+  position:static; display:flex; gap:clamp(.65rem,2vw,2rem); align-items:center;
+  padding-inline:clamp(1rem,2.75vw,2rem); min-height:52px; line-height:1.25;
+  font-size:.875rem; font-weight:600; flex-wrap:wrap; container:strip / inline-size;
+}
+.try :is(button,a,.current-role) {
+  display:inline-flex; min-height:44px; min-width:44px; align-items:center;
+  justify-content:center; border:0; padding:0; margin:0; color:#cfdef6; background:none;
+  text-decoration:none; font:inherit; cursor:pointer; text-underline-offset:4px;
+}
+.try .syss-bar-brand { color:white; font-weight:750; gap:0; }
+.try .syss-bar-dot { margin-right:.65rem; }
+.try .long,.try .account-name { white-space:pre; }
+.try .roles { display:flex; gap:1.25rem; margin-left:auto; align-self:stretch; }
+.try .current-role { color:#ffe49a; box-shadow:inset 0 -3px #fbbf24; cursor:default; }
+.try .same-work::after { content:"→"; margin-left:.4em; }
+.try .ti { margin-right:.4em; font-size:1.18em; }
+.try :focus-visible { outline:2px solid #fbbf24; outline-offset:2px; }
+@media (hover:hover) {
+  .try :is(button,a):hover { color:white; text-decoration:underline; }
+}
+body[data-view=student] .try[data-account=teacher] .compare-home,
+body:not([data-view=student]:has(.student-home),[data-view=teacher]:has(.teacher-home)) .compare-home,
+body:has(.projector) :is(.try,.skip-link),body.printmode .try { display:none; }
+.skip-link:focus { position:fixed; z-index:130; }
+#app:focus { outline:0; }
+@container strip (max-width:42rem) {
+  .try :is(.long,.account-name) { display:none; }
+}
+@media(max-width:760px) {
+  .try { gap:0 .8rem; min-height:46px; padding-inline:.75rem; font-size:.8rem; }
+  .try .roles { gap:.8rem; }
+  /* The menu starts at the bottom of the topbar. Leave room for the demo strip. */
+  body.menu-open #nav { max-height:calc(100dvh - 100% - 52px - env(safe-area-inset-bottom)); flex-wrap:nowrap; }
+  body.signed-in.menu-open #tabbar { display:none; }
+}
+@media(max-width:475px) {
+  .try { font-size:.8rem; padding-inline:.55rem; gap:0 .5rem; }
+  .try .ti,.try .syss-bar-dot { display:none; }
+}
+@media(max-width:364px) {
+  .try { padding-inline:.25rem; gap:0 .25rem; font-size:.75rem; }
+  .try .roles { gap:.5rem; }
+  .try .same-work::after { display:none; }
+}
+#trial-origin,#compare-home {
+  width:min(31rem,94vw); padding:0; color:var(--fg); background:var(--card);
+  border:1px solid var(--line); border-radius:1rem; line-height:1.55;
+}
+#trial-origin { padding:1.25rem; }
+#trial-origin h3 { font-size:1rem; margin:1.15rem 0 .2rem; }
+#trial-origin p { margin:.25rem 0 .5rem; }
+#trial-origin .syss-bar-links { flex-wrap:wrap; gap:.2rem .65rem; }
+#trial-origin .syss-bar-link { color:var(--accent); min-height:44px; padding-inline:0; font-size:.875rem; }
+#trial-origin .syss-bar-link::after { content:'↗'; margin-left:.16rem; }
+#trial-origin .syss-bar-link:is(:hover,:focus-visible) { text-decoration:underline; outline-offset:-2px; }
+#trial-origin .syss-bar-link:focus-visible { outline:2px solid var(--accent); }
+:is(#trial-origin,#compare-home) form { display:flex; gap:.7rem; align-items:center; justify-content:space-between; }
+:is(#trial-origin,#compare-home) h2 { font:800 1.15rem/1.25 "Plus Jakarta Sans",system-ui,sans-serif; margin:0; }
+#trial-origin form button { color:inherit; background:none; border:0; width:44px; height:44px; cursor:pointer; font-size:1.65rem; }
+:is(#trial-origin,#compare-home)::backdrop { background:#071428a6; }
+#compare-home[open] { width:min(1480px,96vw); height:94dvh; max-height:96dvh; display:flex; flex-direction:column; }
+#compare-home form { padding:.8rem 1.15rem; font-size:.84rem; color:var(--muted); }
+#compare-home h2 { color:var(--fg); }
+#compare-home iframe { display:block; width:100%; min-height:0; flex:1; border:0; }
+@media(max-width:760px) {
+  #compare-home[open] { width:100%; max-width:100%; margin:0; height:100dvh; max-height:100dvh; border:0; border-radius:0; }
+  #compare-home form { padding:.6rem .85rem; line-height:1.35; font-size:.78rem; }
+  #compare-home .btn { padding:.4rem; font-size:.8rem; min-width:5rem; }
+}
+@media print { .try,#trial-origin,#compare-home[open] { display:none; } }

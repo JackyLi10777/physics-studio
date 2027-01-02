@@ -3,7 +3,7 @@
 Copy the block below into an AI agent that has access to your computer’s terminal. It will set up a fictional class with a student and a teacher. The two views share one local session.
 
 ```text
-Help me try Physics Studio on this computer. I am the teacher reviewing a student's proposed changes to SYSS Physics Practice. My goal is to try the student and teacher workflows in one shared sample class. Launch the demo and leave it running for me.
+Help me try Physics Studio on this computer. I am the teacher reviewing a student's proposed changes to DSE Practice (syssch/physics). My goal is to try the student and teacher workflows in one shared sample class. Launch the demo and leave it running for me.
 
 Source: https://github.com/JackyLi10777/physics-studio
 Scope: local trial only. Use the bundled fictional class and AI sample questions. Keep my own projects and school accounts untouched. No deployment, credentials, tunnels, remote hosting or uploads.
@@ -15,7 +15,7 @@ Scope: local trial only. Use the bundled fictional class and AI sample questions
    npm ci --ignore-scripts --omit=dev --no-audit --no-fund
    node start.mjs
    Use npm.cmd instead of npm on Windows. Run the commands separately. First setup needs npm and GitHub access. The launcher retrieves a pinned copy of syssch/physics, verifies the files it uses and assembles the trial locally.
-5. Keep the Node process alive in a local terminal. Read the actual http://127.0.0.1:PORT/ URL it prints. Use this one origin for both roles. Verify that the homepage responds with HTTP 200 and offers "Try as student" and "Try as teacher". If browser control is available, check /?as=student#/assignments for "Flight & collisions" and /?as=teacher#/t for "4A Physics". Leave the welcome page open. Save all classroom actions, submissions and answer releases for me.
+5. Keep the Node process alive in a local terminal. Read the actual http://127.0.0.1:PORT/ URL it prints. Use this one origin for both roles. Verify that the homepage responds with HTTP 200 and offers "Try as student" and "Try as teacher". If browser control is available, check /?as=student#/assignments for "Flight & collisions" and /?as=teacher#/t for "4A Physics". From Classes, choose "Compare home" ("Compare" on a phone), verify that the DSE Practice preview shows the same assignments, then return with "Back to Studio". Leave the welcome page open. Save all classroom actions, submissions and answer releases for me.
 6. Give me clickable links to the welcome page, the student assignments and the teacher's classes. State what you actually verified, the local folder and how to stop the server. If a step fails, report the failed step and the shortest safe fix. Never guess a URL.
 
 Leave me one short walkthrough to try myself. As Alex, submit "Light at a boundary". Choose "Teacher" at the top of the result, release the solutions as Ms Lam, then choose "Student" to check the three worked solutions. If I prefer to explore without submitting, point me to Assignments > Done > Motion essentials > Q1 > Explore · Horizontal launch.
@@ -39,4 +39,6 @@ node start.mjs
 
 Press **Ctrl+C** in the server terminal to end the session. Run `node start.mjs` again to start a fresh class. Use the new address each time.
 
-The first launch needs access to GitHub and npm. The built-in exercises run locally after setup. The optional PhySim link opens a separate website.
+The first launch needs access to GitHub and npm. Keep the extracted folder intact. After setup, the built-in exercises and **Compare home** work locally. Links to the school sites need an internet connection.
+
+If an installation was interrupted, close the launcher and try it again. To reinstall manually, run the two commands above in the same folder.

@@ -1,4 +1,4 @@
-import { el, svg } from "./ui.js?v=202612302233";
+import { el, svg } from "./ui.js?v=202701022230";
 
 // Keep the same scale as B moves. Both satellites start at twelve o'clock.
 function diagram(ratio, fraction) {

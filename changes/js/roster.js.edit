@@ -1,5 +1,5 @@
 @@ 2 1 2 @@
-import { isSchoolEmail } from "./config.js?v=202612302233";
+import { isSchoolEmail } from "./config.js?v=202701022230";
 import { doc, getDoc, getDocs, collection, writeBatch, serverTimestamp }
 @@ 9 11 75 @@
 const fields = {

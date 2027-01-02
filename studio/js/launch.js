@@ -1,5 +1,5 @@
-import { loadFlightMath } from "./optional.js?v=202612302233";
-import { el, svg } from "./ui.js?v=202612302233";
+import { loadFlightMath } from "./optional.js?v=202701022230";
+import { el, svg } from "./ui.js?v=202701022230";
 
 const { fallTime, gravity: g, labWorking, pair } = await loadFlightMath();
 const action = (label, cls, onclick) => el("button", { type: "button", class: cls, onclick }, label);

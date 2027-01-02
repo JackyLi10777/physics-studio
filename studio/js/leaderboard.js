@@ -1,7 +1,7 @@
 import { collection, getDocs } from "https://www.gstatic.com/firebasejs/13.0.0/firebase-firestore.js";
-import { api, db } from "./fb.js?v=202612302233";
-import { boardChoice, boardOptions, el, errMsg, loading, store } from "./ui.js?v=202612302233";
-import { setPoints } from "./chrome.js?v=202612302233";
+import { api, db } from "./fb.js?v=202701022230";
+import { boardChoice, boardOptions, el, errMsg, loading, store } from "./ui.js?v=202701022230";
+import { setPoints } from "./chrome.js?v=202701022230";
 
 // An older points request can finish after a new submission or reading.
 const latestPoints = new WeakMap();

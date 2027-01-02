@@ -1,4 +1,4 @@
-import { el, svg } from "./ui.js?v=202612302233";
+import { el, svg } from "./ui.js?v=202701022230";
 
 export function energyLab(body, _topic, reading) {
   const examples = [rampLab, kineticLab, liftLab];

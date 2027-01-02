@@ -7,7 +7,8 @@ if errorlevel 1 (
   pause
   exit /b 1
 )
-if not exist "node_modules\" (
+call npm.cmd ls --omit=dev --depth=0 --silent >nul 2>&1
+if errorlevel 1 (
   echo Preparing Physics Studio in this folder. First setup needs npm and GitHub access.
   call npm.cmd ci --ignore-scripts --omit=dev --no-audit --no-fund
   if errorlevel 1 goto failed

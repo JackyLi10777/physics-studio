@@ -1,6 +1,6 @@
-import { storage } from "./fb.js?v=202612302233";
+import { storage } from "./fb.js?v=202701022230";
 import { ref, getDownloadURL } from "https://www.gstatic.com/firebasejs/13.0.0/firebase-storage.js";
-import { el, scrollableTable } from "./ui.js?v=202612302233";
+import { el, scrollableTable } from "./ui.js?v=202701022230";
 
 const urls = new Map();
 

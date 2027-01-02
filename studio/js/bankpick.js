@@ -1,6 +1,6 @@
-import { el, toast } from "./ui.js?v=202612302233";
-import { sourceLabel, subtopicLabel } from "./questions.js?v=202612302233";
-import { bankAddition, readPreparation, saveBankChoices } from "./preparation.js?v=202612302233";
+import { el, toast } from "./ui.js?v=202701022230";
+import { sourceLabel, subtopicLabel } from "./questions.js?v=202701022230";
+import { bankAddition, readPreparation, saveBankChoices } from "./preparation.js?v=202701022230";
 
 // Reuse the same selection in the full bank and expanded first-attempt rows.
 export function bankPicker(uid, questions, classes) {

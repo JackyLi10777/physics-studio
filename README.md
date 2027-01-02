@@ -1,10 +1,12 @@
 # Physics Studio
 
-I built this on [SYSS Physics Practice](https://github.com/syssch/physics), my physics teacher’s project. I wanted to show what it would feel like to pick up an unfinished assignment on a phone, check a calculation and come back to the same question.
+I built Physics Studio on my teacher’s [DSE Practice](https://github.com/syssch/physics) project, previously called SYSS Physics Practice. I wanted to try a few ideas as a student. Could I pick up an unfinished assignment on my phone, test a calculation in a simulation and return to the same question?
 
 [**Run it with an AI agent**](docs/TRY-LOCALLY.md) · [**Download ZIP**](https://github.com/JackyLi10777/physics-studio/archive/refs/heads/main.zip) · [老師試用指南](docs/TEACHER.md)
 
-![The next topic in Force and Motion, with the nearest assignment alongside it](docs/learn.png)
+**Start with a comparison.** Choose **Try as student** or **Try as teacher**. On either home page, select **Compare home** (**Compare** on a phone) to see how [DSE Practice at b8b5e62](https://github.com/syssch/physics/tree/b8b5e623a8a712528f33d9542f62152248d2dc81) shows the same sample class. This view is read-only. **Back to Studio** returns you to your work.
+
+![Learn shows the next assignment, a path through Force and Motion and shortcuts to Alex’s work](docs/learn.png)
 
 ## Try both sides of one class
 
@@ -20,10 +22,13 @@ I couldn’t access my teacher’s question bank. I used AI to write the 104 sam
 
 ## What changed?
 
-I compared the trial with [the revision I started from](https://github.com/syssch/physics/tree/aa012f438503a727bb1d7fb0abced9aaf69422e0). The school site may have changed since then.
+On **Classes**, try **Show me how**. Then switch from **Flight & collisions** to **Motion essentials** using the assignment title in the navy strip. The deadline, submission count and actions follow your choice.
 
-| Task | Starting point | Try it in Physics Studio |
+![Ms Lam can check hand-ins or prepare a discussion for the chosen assignment](docs/classes.png)
+
+| Task | DSE Practice at b8b5e62 | Try it in Physics Studio |
 | --- | --- | --- |
+| Decide what to do next | The student home page shows assignments due, completed sets and points per answer. | **To hand in** opens your work, **Sets done** opens results, and **Daily card** opens the reading. Work due today takes priority, followed by assignments you’ve started. |
 | Find homework | A table on the home page lists assignments and their status. | Pick a highlighted day in **Next 7 days** to jump to the work due that day. Unsubmitted work moves to **Missing** when the deadline passes. |
 | Choose practice | Pick a book, chapter, subtopic or skill, or leave a filter on All. | On **Learn**, revisit a question you corrected three days ago or focus on the topic with the most mistakes. **Mix topics** lets you pick several chapters across units. |
 | Check an answer | Submit the set to see the answers. | In practice, check and lock one answer at a time. For assignments, the teacher decides when solutions appear. |
@@ -49,6 +54,6 @@ node start.mjs
 
 Open the address printed in the terminal. First setup downloads the packages from npm and a fixed revision of my teacher’s project from GitHub. The launcher checks the source files and applies my changes on your computer.
 
-The trial runs locally with sample accounts and an in-memory class. You can switch roles freely. No school sign-in is needed. Keep the same student tab for unfinished work. Press **Ctrl+C** to stop the server. Restarting it gives you a fresh class. Optional PhySim links open a separate site.
+The trial runs locally with sample accounts and an in-memory class. You can switch roles freely. No school sign-in is needed. Keep the same student tab for unfinished work. Press **Ctrl+C** to stop the server. Restarting it gives you a fresh class. Use **About this demo** to find the school’s own sites. Those links open in a new tab.
 
 [How the changes fit together](docs/DESIGN.md) · [Ask an AI agent to review one change](docs/AI-REVIEW.md)

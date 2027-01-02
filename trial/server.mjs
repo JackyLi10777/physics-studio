@@ -6,7 +6,8 @@ import { fake, Timestamp } from '../.studio/tests/fakes/core.mjs';
 import * as fs from '../.studio/tests/fakes/firestore.mjs';
 import { httpsCallable } from '../.studio/tests/fakes/functions.mjs';
 import { seed } from './seed.mjs';
-import {labelTrial} from "./trial-notice.mjs";
+import {labelTrial,trialBar} from "./trial-notice.mjs";
+import { inputs } from '../tools/base.mjs';
 const require=createRequire(import.meta.url), Module=require('module'), mocks=require('../.studio/tests/fakes/admin.cjs'), original=Module._load;
 Module._load=function(id,...other){return mocks[id]||original.call(this,id,...other)};
 try { fake.handlers=require('../.studio/functions/index.js'); }
@@ -36,7 +37,8 @@ const mime={js:'text/javascript',mjs:'text/javascript',html:'text/html',css:'tex
 
 // Serve the assembled app through a same-origin bridge. No Firebase SDK or project config.
 const site = Object.fromEntries(['index.html','js/teacher.js','js/docx.js','js/feedback.js'].map(name=>[name,read(client(name))]));
-labelTrial(site);
+const sourceShell = read(client('base/index.html'));
+labelTrial(site, sourceShell);
 site['js/feedback.js']=site['js/feedback.js'].replace(
   /function contactLinks\(user, f, q, classes\) \{[\s\S]*?\n\}/,
   'function contactLinks(user, f, q, classes) { return [el("details", {}, [el("summary", {}, "Preview reply"), el("p", {}, contactText(f, q, classes))])]; }'
@@ -46,6 +48,15 @@ const shell=site['index.html']
   .replace(/https:\/\/cdn.jsdelivr.net\/npm\/@tabler\/icons-webfont@[^/]+\/dist\//g,'/icons/')
   .replace(/https:\/\/cdnjs.cloudflare.com\/ajax\/libs\/mathjax\/[^/]+\/es5\/tex-mml-chtml.min.js/,'/math/tex-mml-chtml.js');
 const csp="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self'; font-src 'self' data:; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'";
+// Reuse the original page shell and CSS for the read-only home comparison.
+// Serve only verified browser modules. The config, icons, fonts and data stay local.
+const homePreview = '<!doctype html><html lang="en"><head><meta charset="utf-8">' +
+  '<meta name="viewport" content="width=device-width,initial-scale=1"><title>DSE Practice · Home preview</title>' +
+  '<link rel="stylesheet" href="/icons/tabler-icons.min.css"><link rel="stylesheet" href="/css/lettering.css">' +
+  '<link rel="stylesheet" href="css/app.css"><link rel="stylesheet" href="css/style.css">' +
+  '<style>body :is(a,button,input,select){pointer-events:none} html {color-scheme:light dark}</style>' +
+  '<script defer src="/js/vendor/purify.min.js"></script><script type="module" src="reference.mjs"></script>' +
+  '</head>' + sourceShell.slice(sourceShell.indexOf('<body>'));
 const host=()=> '127.0.0.1:'+server.address().port;
 const server=http.createServer(async(req,res)=>{
  res.setHeader('Cache-Control','no-store');
@@ -69,31 +80,36 @@ const server=http.createServer(async(req,res)=>{
   return;
  }
  if(req.method!=='GET'||!/^[a-zA-Z0-9_/.-]+$/.test(path)||path.includes('..')||path.includes('//')){res.writeHead(400);res.end();return}
+ if(path==='/reference/' && ['teacher','student'].includes(url.searchParams.get('as'))){
+  res.setHeader('Content-Security-Policy',csp.replace("frame-ancestors 'none'","frame-ancestors 'self'"));
+  res.writeHead(200,{'Content-Type':'text/html; charset=utf-8'});
+  res.end(homePreview);return;
+ }
  if(path==='/'||path==='/index.html'){
   const role=url.searchParams.get('as');
   const trial=role==='student'||role==='teacher';
-  const roleLink=(key,label,route,name)=>{
-   const title=label+'<span class="account-name"> · '+name+'</span>';
-   return key===role ? '<span class="current-role" aria-current="true">'+title+'</span>'
-     : '<a href="/?as='+key+route+'">'+title+'</a>';
-  };
-  const strip='<div class="try" role="navigation" aria-label="Local demo"><a href="/">Home</a><span>AI sample questions</span>'+roleLink('student','Student','#/','Alex')+roleLink('teacher','Teacher','#/t','Ms Lam')+'</div>';
   res.writeHead(200,{'Content-Type':'text/html; charset=utf-8'});
-  res.end(trial?shell.replace('<body>','<body>'+strip):read(local('welcome.html')));return;
+  res.end(trial?shell.replace('<header class="topbar">',trialBar(role)+'<header class="topbar">'):read(local('welcome.html')));return;
  }
  if(/^\/figures\/lab(?:[12456]|103)\.png$/.test(path)&&fake.files.has(path.slice(1))){
   res.writeHead(200,{'Content-Type':'image/png'});res.end(fake.files.get(path.slice(1)));return
  }
  let file;
+ const ref=path.match(/^\/reference\/((?:css|js)\/[\w-]+\.(?:css|js))$/)?.[1];
+ if (ref==='js/config.js') file=client(ref);
+ else if (ref && Object.hasOwn(inputs,ref)) file=client('base/'+ref);
+ if (path==='/reference/reference.mjs') file=local('reference.mjs');
  if(/^\/(js|css)\//.test(path)||/^\/(favicon(-32)?|apple-touch-icon|trajectory)\.(png|svg)$/.test(path))file=client(path.slice(1));
  if(/^\/(core|firestore|auth|app|storage|rules)\.mjs$/.test(path))file=client('tests/fakes'+path);
+ if(path==='/trial.css')file=local('trial.css');
  if(path==='/bridge.mjs')file=local('bridge.mjs');
  if(path.startsWith('/icons/'))file=local('../node_modules/@tabler/icons-webfont/dist/'+path.slice(7));
  if(path.startsWith('/math/'))file=local('../node_modules/mathjax/es5/'+path.slice(6));
  const type=mime[path.split('.').pop()];
  if(!file||!existsSync(file)||!type||!statSync(file).isFile()){res.writeHead(404);res.end('Not available');return}
  let content=site[path.slice(1)]??readFileSync(file);
- if(/^\/js\/[^/]+\.js$/.test(path)){
+ if(ref?.endsWith('.js')) content=content.toString().replace(/\?v=20\d{10}\b/g,'');
+ if(/^\/(?:reference\/)?js\/[^/]+\.js$/.test(path)){
   content=content.toString().replace(/https:\/\/www.gstatic.com\/firebasejs\/[^/]+\/firebase-[\w-]+\.js/g,'/bridge.mjs');
  }
  // The two roles share the same static build. Never reuse a page, RPC or question figure.

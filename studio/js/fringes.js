@@ -1,4 +1,4 @@
-import { el } from "./ui.js?v=202612302233";
+import { el } from "./ui.js?v=202701022230";
 
 // Both strips represent the same 25.6 mm near the centre of a distant screen.
 // In the small-angle approximation Δy = λL/d. With λ in nm and d in mm,

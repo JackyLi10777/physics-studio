@@ -1,13 +1,13 @@
 @@ 4 0 5 @@
-import { practiceDrafts } from "./drafts.js?v=202612302233";
-import { refreshPoints } from "./leaderboard.js?v=202612302233";
-import { readingContent } from "./figures.js?v=202612302233";
-import { chapterSimulations } from "./physim.js?v=202612302233";
-import { chapterExperiments } from "./inquiry.js?v=202612302233";
+import { practiceDrafts } from "./drafts.js?v=202701022230";
+import { refreshPoints } from "./leaderboard.js?v=202701022230";
+import { readingContent } from "./figures.js?v=202701022230";
+import { chapterSimulations } from "./physim.js?v=202701022230";
+import { chapterExperiments } from "./inquiry.js?v=202701022230";
 @@ 7 1 1 @@
-import { el, columnModes, schoolDate, typeset, beginView, toast, errMsg, fmtDate, chunk, hkDay as todayStr } from "./ui.js?v=202612302233";
+import { el, columnModes, schoolDate, typeset, beginView, toast, errMsg, fmtDate, chunk, hkDay as todayStr } from "./ui.js?v=202701022230";
 @@ 9 1 1 @@
-import { chapterLimit, limitForClasses, limitBooks, limitText } from "./forms.js?v=202612302233";
+import { chapterLimit, limitForClasses, limitBooks, limitText } from "./forms.js?v=202701022230";
 @@ 24 2 1 @@
   const times = cards.map(c => Date.parse(progress?.read?.[c.id])).filter(Number.isFinite);
 @@ 27 1 1 @@
@@ -18,11 +18,22 @@ import { chapterLimit, limitForClasses, limitBooks, limitText } from "./forms.js
 function limitedBundle(b, limit) {
 @@ 84 4 1 @@
 export { todayStr };
-@@ 120 1 1 @@
+@@ 112 1 1 @@
+export async function explainPanel(user, shortcut) {
+@@ 120 1 10 @@
+    const openCard = () => { const shelf = shelves.get(user); if (shelf) delete shelf.returnTo; };
+    if (c && shortcut) {
+      shortcut.href = "#/explain/" + c.id;
+      shortcut.addEventListener("click", openCard);
+      shortcut.replaceChildren(el("i", { class: p.read[c.id] ? "ti ti-check" : "ti ti-book", "aria-hidden": "true" }),
+        el("span", {}, "Daily card"));
+      shortcut.setAttribute("aria-label", "Daily card · " + chLabel(c) + (p.read[c.id] ? " · Read again" : ""));
+      shortcut.hidden = false;
+    }
     if (!c) box.append(el("p", {}, "No unread cards in your chosen chapters."), el("a", { href: "#/explain" }, "Browse cards"));
 @@ 125 1 2 @@
         el("a", { class: "btn primary", href: `#/explain/${c.id}`,
-          onclick: () => { const shelf = shelves.get(user); if (shelf) delete shelf.returnTo; } }, p.read[c.id] ? "Read again ✓" : "Read today's card"),
+          onclick: openCard }, p.read[c.id] ? "Read again ✓" : "Read today's card"),
 @@ 129 1 3 @@
   } catch {
     box.append(el("p", {}, "Could not load today's card."), el("a", { href: "#/explain" }, "Try the library"));
@@ -370,7 +381,7 @@ function relatedReading(cards, question, number, back, resume) {
     practise.textContent = "Preparing…";
     issue.hidden = true;
     try {
-      const { startSet } = await import("./student.js?v=202612302233");
+      const { startSet } = await import("./student.js?v=202701022230");
       if (!practise.isConnected) return;
       await startSet("practice", { chapter: String(c.chapter), count: 3 }, () => practise.isConnected,
         { reading: { uid: user.uid, id: c.id, shelf: shelf || libraryState() } });

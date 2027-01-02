@@ -1,4 +1,4 @@
-import { el, svg } from "./ui.js?v=202612302233";
+import { el, svg } from "./ui.js?v=202701022230";
 
 const capacity = 4.2; // kJ/(kg·°C) for water
 
