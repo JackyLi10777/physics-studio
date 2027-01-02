@@ -48,7 +48,7 @@ let queue=Promise.resolve();
 const mime={js:'text/javascript',mjs:'text/javascript',html:'text/html',css:'text/css',png:'image/png',svg:'image/svg+xml',woff2:'font/woff2',woff:'font/woff',ttf:'font/ttf',json:'application/json'};
 
 // Serve the assembled app through a same-origin bridge. No Firebase SDK or project config.
-const site = Object.fromEntries(['index.html','js/teacher.js','js/docx.js','js/feedback.js'].map(name=>[name,read(client(name))]));
+const site = Object.fromEntries(['index.html','js/teacher.js','js/docx.js','js/feedback.js','css/style.css'].map(name=>[name,read(client(name))]));
 const sourceShell = read(client('base/index.html'));
 labelTrial(site, sourceShell);
 site['js/feedback.js']=site['js/feedback.js'].replace(

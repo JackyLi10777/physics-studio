@@ -23,6 +23,8 @@
   color:var(--tone); background:transparent; padding:0 .7rem; }
 #lesson-guide .lesson-go { color:var(--wash); background:var(--tone); padding:.55rem 1rem; }
 #lesson-guide a.lesson-go::after { content:"→"; margin-left:.65rem; }
+#lesson-guide .lesson-present { padding:0; text-decoration:underline; text-underline-offset:.2em; }
+#lesson-guide [hidden] { display:none; }
 #lesson-guide .lesson-close { width:44px; font:400 1.5rem/1 system-ui; }
 #lesson-guide :is(a,button,input):focus-visible { outline:3px solid var(--tone); outline-offset:2px; }
 @media (hover:hover) {

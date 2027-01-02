@@ -97,6 +97,8 @@ function guide() {
   }
   const link = (text, href) => el('a', {class:'lesson-go', href}, text);
   const button = (text, onclick) => el('button', {type:'button', class:'lesson-go', onclick}, text);
+  const present = el('button', {type:'button', class:'lesson-present',
+    onclick:() => app.querySelector('.present-one')?.click()});
   function follow() {
     const hash = location.hash;
     if (id === 'start' && hash === setup && app.querySelector('.assignment-editor')) {
@@ -129,9 +131,14 @@ function guide() {
       const released = app.querySelector('.release-row [data-ready]')?.dataset.ready === 'true';
       const answers = route(false, true);
       remember(released ? answers : route(true));
-      if (released) step('answers',4,'Answers released', 'Try Class discussion or check Alex’s copy.',link('View as Alex', answers));
-      else step('release',3,'Review as Ms Lam','Check the most common errors. When ready, release the answers below.');
-    } else if (app.querySelector('.error') || app.firstElementChild?.matches('p:not([role="status"],.muted)')) {
+      if (released) {
+        // Use the same selected question and release checks as the results page.
+        const selected = app.querySelector('.question-index [aria-pressed="true"] span');
+        present.hidden = !selected || !!selected.closest('[hidden]');
+        if (!present.hidden) present.textContent = 'Present ' + selected.textContent + ' & take a vote';
+        step('answers',4,'Answers released', '',link('View as Alex', answers), present);
+      } else step('release',3,'Review as Ms Lam','Check the most common errors. When ready, release the answers below.');
+    } else if (app.firstElementChild?.matches('.error,p:not([role="status"],.muted)')) {
       step('unavailable',1,'Lesson unavailable','',button('Exit guide', finish));
     } else if (app.querySelector('section')) {
       const next = [route(false), route(true), route(false,true)].includes(saved) ? saved : route(teacher);
@@ -140,8 +147,10 @@ function guide() {
     }
   }
   const observer = new MutationObserver(records => {
-    if (records.some(r => r.target === app || r.attributeName === 'data-ready')) follow();
+    if (records.some(r => r.target === app || r.attributeName === 'data-ready' ||
+        (screen === 'answers' && (r.target.matches('.question-analysis') ||
+          (r.attributeName === 'hidden' && r.target.parentElement?.matches('.teacher-results')))))) follow();
   });
-  observer.observe(app, {childList:true, subtree:true, attributes:true, attributeFilter:['data-ready']});
+  observer.observe(app, {childList:true, subtree:true, attributes:true, attributeFilter:['data-ready','hidden']});
   follow();
 }

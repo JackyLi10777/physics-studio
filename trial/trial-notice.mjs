@@ -47,9 +47,9 @@ export function labelTrial(site, sourceShell) {
     window.addEventListener('hashchange', () => info.close());
   }
   </script></body>`);
-  for (const file of ["js/teacher.js", "js/docx.js"]) {
+  for (const file of ["js/teacher.js", "js/docx.js", "css/style.css"]) {
     if (site[file]) site[file] = site[file]
       .replaceAll("Sing Yin Secondary School · Physics", "Physics demo · AI sample questions")
-      .replaceAll("SYSS Physics · ", "AI sample · ");
+      .replace(/SYSS Physics +· +/g, "AI sample · ");
   }
 }

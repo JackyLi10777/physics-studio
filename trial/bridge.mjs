@@ -18,6 +18,17 @@ const other = document.querySelector('.try a[href*="as="]:not([aria-current])');
 const original = other?.getAttribute('href');
 const name = other?.querySelector('.account-name');
 const caption = name?.textContent;
+// A presentation temporarily detaches the teacher's results. Refresh that
+// report only after the teacher explicitly returns to the private screen.
+const changedDuringProjection = new Set();
+function refreshReport() {
+ const notice = document.querySelector('.teacher-results .submission-update');
+ if (!notice) return;
+ if (document.querySelector('.teacher-results .editbox:not([hidden]), dialog[open]')) {
+  notice.firstChild.textContent = 'This assignment has changed. ';
+  notice.hidden = false;
+ } else notice.querySelector('button').click();
+}
 function matchAssignment() {
  if (!name) return;
  let destination;
@@ -27,7 +38,9 @@ function matchAssignment() {
  } else if (role === 'teacher' && document.querySelector('.teacher-results')) {
   const id = location.hash.match(/^#\/t\/results\/demo\/([\w-]+)$/)?.[1];
   if (id) destination = '/?as=student#/do/demo/'+id;
+  if (changedDuringProjection.delete(id)) refreshReport();
  }
+ if (!document.querySelector('.projector')) changedDuringProjection.clear();
  other.href = destination || original;
  name.textContent = destination ? (role === 'teacher' ? ' · View assignment' : ' · View results') : caption;
  other.classList.toggle('same-work', !!destination);
@@ -66,6 +79,8 @@ if (work) work.onmessage = ({data}) => {
  }
  if (role === 'teacher' && data?.changedClass) {
   document.querySelector('.teacher-home')?.dispatchEvent(new CustomEvent('refresh-work', {detail:data.changedClass}));
+  if (document.querySelector('.projector')) changedDuringProjection.add(data.assignment);
+  else if (location.hash === '#/t/results/' + data.changedClass + '/' + data.assignment) refreshReport();
  }
  if (role === 'teacher' && data?.assignment && !data.submitted) {
   document.querySelector('.projector .lesson-view')?.dispatchEvent(new CustomEvent('refresh-work', {detail:data.assignment}));
@@ -82,7 +97,7 @@ async function ask(op,...args){
  if (reference && !['getDoc','getDocs','count'].includes(op)) return;
  const creating = op === 'setDoc' && role === 'teacher' && /^classes\/demo\/assignments\/id\w+$/.test(args[0]?.path) &&
   location.hash === '#/t/assign/demo' && document.querySelector('#lesson-peers');
- const lesson = creating && creating.checked;
+ const lesson = creating?.checked || undefined;
  const response=await fetch('/rpc',{method:'POST',headers:{'Content-Type':'application/json','X-Physics':'trial'},body:JSON.stringify({role,op,args,lesson})});
  const data=JSON.parse(await response.text(),(k,v)=>v&&typeof v._ms==='number'?new Timestamp(v._ms):v);
  if(data.error)throw Object.assign(Error(data.error),{code:data.code});

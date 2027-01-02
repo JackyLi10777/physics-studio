@@ -515,6 +515,8 @@ body:has(.projector) > :is(.topbar, #tabbar, #toast) { display: none; }
   .projector .lesson-view .qcard .qtext { font-size:1.1em; }
   .projector .lesson-view .qcard .diagram-open { margin:.6rem auto; }
   .projector .lesson-view .qcard .optlist { margin-top:.5em; }
+  .lesson-view:has(.lesson-compare) .optlist .opt { padding-block:.34em; }
+  .lesson-compare tr > * { padding-block:.2em; }
   .projector > header .lesson-topic { display: none; }
   .projector > header h1 { margin-right: auto; }
   .projector > footer { padding-bottom: calc(.5rem + env(safe-area-inset-bottom)); }
