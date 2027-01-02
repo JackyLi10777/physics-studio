@@ -5,6 +5,7 @@ import { drawChrome, setChip, setDue } from './js/chrome.js';
 import { studentHome, practisePage, practiceView, doAssignment, historyView } from './js/student.js';
 import { teacherHome, assignmentBuilder, resultsView } from './js/teacher.js';
 import { refreshFeedbackBadge } from './js/feedback.js';
+import { applyTheme } from './js/theme.js';
 import { store } from './js/ui.js';
 
 const { uid, email, displayName } = getAuth().currentUser;
@@ -41,8 +42,8 @@ async function render() {
     store.get = key => key.startsWith('resp-') ? responses : null;
     if (practice) await practiceView(user, practice[1]);
     else await doAssignment(user, 'demo', assignment[1]);
-    const current = studio?.querySelector('.quiz-list > .qcard:not([hidden])');
-    if (current?.previousElementSibling) return document.getElementById(current.id);
+    const current = document.getElementById(window.frameElement.questionId);
+    if (current?.previousElementSibling) return current;
   } else if (/^#\/practi[cs]e/.test(route)) {
     await practisePage(user);
     if (route.includes('/mistakes')) return document.querySelector('.mistakes');
@@ -53,6 +54,8 @@ async function render() {
   }
 }
 
+// Match Studio even on a dark device with no saved preference.
+if (studio) applyTheme(studio.documentElement.dataset.theme);
 drawChrome(user, () => {});
 try {
   if (!window.DOMPurify?.isSupported) throw new Error('Question formatting unavailable');
@@ -62,6 +65,11 @@ try {
     control.tabIndex = -1;
     control.removeAttribute('href');
   }
+  // A closed constants panel is scrollable even offscreen. Keep Tab and
+  // Page Down on the original paper instead of inside that drawer.
+  document.querySelector('.cst-panel')?.setAttribute('inert', '');
+  await document.fonts.ready;
+  window.frameElement?.onReferenceReady?.();
   if (target) {
     target.style.scrollMarginTop = document.querySelector('.topbar').getBoundingClientRect().bottom + 12 + 'px';
     target.scrollIntoView({block:'start'});

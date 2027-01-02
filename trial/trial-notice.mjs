@@ -34,8 +34,10 @@ export function labelTrial(site, sourceShell) {
   <dialog id="compare-home" aria-labelledby="compare-title" aria-describedby="compare-label">
     <form method="dialog">
       <div><h2 id="compare-title">DSE Practice</h2><span id="compare-label"></span></div>
+      <button type="button" id="compare-fit" hidden>Fit width</button>
       <button class="btn" autofocus>Back to Studio</button>
     </form>
+    <div class="compare-viewport"></div>
   </dialog>
   <script type="module" src="/compare.mjs"></script>
   <script>
