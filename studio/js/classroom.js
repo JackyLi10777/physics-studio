@@ -70,6 +70,7 @@ export function lessonPlan({ items, submitted, canDiscuss, restriction, showQues
     reset.textContent = n ? "Clear selection" : "Use suggestions";
     notice.hidden = true;
     follow.disabled = !n;
+    follow.setAttribute("aria-label", n ? `Draft follow-up for ${n} selected ${n === 1 ? "question" : "questions"}` : "Select a question to draft a follow-up");
     start.disabled = !n;
     start.replaceChildren("Present", el("span", {}, " selected"), ` (${n})`);
     start.setAttribute("aria-label", n ? `Present ${n} selected ${n === 1 ? "question" : "questions"}` : "Select a question to present");
@@ -149,20 +150,30 @@ export function lessonPlan({ items, submitted, canDiscuss, restriction, showQues
       if (pending === job) {
         cancelDraft();
         if (trigger.isConnected && document.activeElement === document.body) trigger.focus({ preventScroll: true });
+        if (!notice.hidden && notice.isConnected) notice.scrollIntoView?.({ block: "nearest" });
       }
     }
   }
   follow.addEventListener("click", () => prepareDraft(selected().map(r => r.q), follow, panel, notice));
+  function lastSlide(row) {
+    const open = draft => {
+      showAnalysis();
+      focusAnalysis(ordered.indexOf(row), draft);
+    };
+    const review = el("button", { type: "button", class: "linkbtn lesson-review",
+      onclick: () => open(false) }, `View Q${row.number} results`);
+    const followUp = el("button", { type: "button", class: "linkbtn lesson-single",
+      onclick: () => open(true) }, `Draft for Q${row.number}`);
+    summary.replaceChildren(context(), el("span", { class: "lesson-recap" }, [review, " · ", followUp]));
+  }
   start.addEventListener("click", () => {
     const picks = selected();
     present(picks.map(slide), submitted, canDiscuss, start, 0, last => {
       const row = picks[last];
-      const review = el("button", { type: "button", class: "linkbtn lesson-review",
-        onclick: () => {
-          showAnalysis();
-          focusAnalysis(ordered.indexOf(row));
-        } }, `View Q${row.number} results`);
-      summary.replaceChildren(context() + " · ", review);
+      remember({ lastSlide: row.q.id, question: row.q.id });
+      lastSlide(row);
+      inspect(row, ordered.indexOf(row));
+      start.scrollIntoView?.({ block: "nearest" });
     });
   });
   const ordered = [...rows].sort((a, b) => a.number - b.number);
@@ -179,11 +190,12 @@ export function lessonPlan({ items, submitted, canDiscuss, restriction, showQues
   const overview = el("div", { class: "results-overview" }, [el("div", {}, [
     el("div", { class: "analysis-columns" }, [el("strong", {}, "Question"), tour, el("strong", {}, "Correct")]), list]), detail]);
   const concept = ({ q }) => subtopicLabel(q) || q.topic || "Question";
-  function focusAnalysis(i) {
-    inspect(ordered[i], i);
+  function focusAnalysis(i, draft = false) {
+    const startDraft = inspect(ordered[i], i);
     list.children[i].scrollIntoView?.({ block: "nearest" });
     detail.scrollIntoView?.({ block: "start" });
     detail.querySelector("h2").focus({ preventScroll: true });
+    if (draft) startDraft();
   }
   function inspect(row, i) {
     for (const [j, button] of [...list.children].entries()) button.setAttribute("aria-pressed", String(j === i));
@@ -235,12 +247,14 @@ export function lessonPlan({ items, submitted, canDiscuss, restriction, showQues
     });
     const launch = el("button", { class: "btn primary present-one", type: "button",
       onclick: () => present(ordered.map(slide), submitted, canDiscuss, launch, i, (last) => {
+        remember({ lastSlide: ordered[last].q.id });
+        lastSlide(ordered[last]);
         if (last !== i) focusAnalysis(last);
       }),
     }, "Present question");
     const status = el("p", { role: "status", hidden: true });
-    const draft = el("button", { class: "btn", type: "button",
-      onclick: () => prepareDraft([q], draft, overview, status) }, "Set a follow-up");
+    const startDraft = () => prepareDraft([q], draft, overview, status);
+    const draft = el("button", { class: "btn", type: "button", onclick: startDraft }, "Set a follow-up");
     const review = el("button", { class: "linkbtn", type: "button", "aria-haspopup": "dialog",
       onclick: e => showQuestion(number, e.currentTarget, !!(row.reported || row.requests)) },
       row.reported ? "Check report" : row.requests ? `${row.requests} open ${row.requests === 1 ? "request" : "requests"}` : "View details");
@@ -257,6 +271,7 @@ export function lessonPlan({ items, submitted, canDiscuss, restriction, showQues
       remember({ question: q.id });
       typeset(detail);
     }
+    return startDraft;
   }
   ordered.forEach((r, i) => {
     list.append(el("button", { type: "button", onclick: () => {
@@ -269,6 +284,8 @@ export function lessonPlan({ items, submitted, canDiscuss, restriction, showQues
     ]));
   });
   const initial = ordered.find(r => r.q.id === lesson.question) || rows[0];
+  const previous = ordered.find(r => r.q.id === lesson.lastSlide);
+  if (previous) lastSlide(previous);
   inspect(initial, ordered.indexOf(initial));
   function discussionChoice(number) {
     const row = rows.find(r => r.number === number);
@@ -288,7 +305,7 @@ export function lessonPlan({ items, submitted, canDiscuss, restriction, showQues
   function deadlinePassed() {
     if (!restriction) return;
     restriction = "";
-    summary.replaceChildren(context() + " · ", summary.querySelector(".lesson-review") || questionCount);
+    summary.replaceChildren(context(), summary.querySelector(".lesson-recap") || " · " + questionCount);
     detail.querySelector(".discussion-restriction")?.remove();
   }
   return { panel, overview, discussionChoice, optionButton, cancelDraft, deadlinePassed };

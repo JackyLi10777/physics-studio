@@ -740,7 +740,7 @@ function questionPicker(questions, topics, books, selected, draft, action, allow
       return el("li", { tabindex: -1 }, [
         el("span", {}, title), el("strong", {}, numbers.join(", ")), add,
       ]);
-@@ 356 0 160 @@
+@@ 356 0 170 @@
   const randN = el("input", { type: "number", min: 1, max: 40, value: draft?.filters?.count || 5, required: true, "aria-label": "Number of random questions", style: "width:5em" });
   if (draft) randN.addEventListener("change", () => draft.save());
   const undo = el("button", { type: "button", class: "linkbtn undo-draw", hidden: true });
@@ -862,13 +862,23 @@ function questionPicker(questions, topics, books, selected, draft, action, allow
     selCount.textContent = `(${selected.length})`;
     jump.textContent = `Selected (${selected.length}) ↓`;
     jump.disabled = action.disabled = !selected.length;
+    const label = q => (!allowShuffle && subtopicLabel(q)) || q.chapters?.map(chapterShort).join(", ") || q.topic;
+    const occurrences = new Map();
+    if (!allowShuffle) for (const q of picked()) {
+      const topic = label(q);
+      if (topic) occurrences.set(topic, (occurrences.get(topic) || 0) + 1);
+    }
     selBox.replaceChildren(...selected.map((id, i) => {
       const q = byId.get(id);
+      // Distinguish repeated topics without showing raw formula or entity markup.
+      const topic = q && label(q);
+      const hint = occurrences.get(topic) > 1 ? snippet(q).split(/[$\\]|&[#\w]+;/, 1)[0].trim().split(/([?.!])\s/, 2).join("") : "";
       const preview = q ? el("button", {
         class: "seltext linkbtn", type: "button", "aria-haspopup": "dialog",
-        "aria-label": `Preview question ${i + 1}, ${sourceLabel(q)}`,
+        "aria-label": [`Preview question ${i + 1}`, topic, sourceLabel(q), hint].filter(Boolean).join(", "),
         onclick: () => inspectSelection(reviewHead.parentElement, selected.map(k => byId.get(k)), i, finishInspection),
-      }, [el("strong", {}, (!allowShuffle && subtopicLabel(q)) || q.chapters?.map(chapterShort).join(", ") || q.topic),
+      }, [el("strong", {}, topic),
+        hint ? el("span", { class: "sel-hint" }, hint) : null,
         el("small", {}, (omit.has(id) ? "Original · " : "") + sourceLabel(q))])
         : el("span", { class: "seltext" }, "Question unavailable — remove or replace");
       const handle = !allowShuffle ? el("span", { class: "move-grip", draggable: "true", "aria-hidden": "true",
@@ -913,7 +923,8 @@ function questionPicker(questions, topics, books, selected, draft, action, allow
     listBox.replaceChildren(...pages.slice(filtered, start).map((q) => {
 @@ 361 0 1 @@
       visibleChecks.set(q.id, box);
-@@ 365 0 1 @@
+@@ 364 1 2 @@
+        drawSelected({ inspect: box.checked ? q.id : undefined });
         if (box.checked) selBox.scrollTop = selBox.scrollHeight;
 @@ 366 2 2 @@
       const preview = el("div", { class: "preview", tabindex: -1 });

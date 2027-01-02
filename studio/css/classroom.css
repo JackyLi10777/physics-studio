@@ -248,7 +248,9 @@ table.results td .linkbtn { padding-inline: .15rem; }
 .lesson-title .lesson-reset { justify-self:end; min-height:44px; font-size:.9rem; }
 .lesson-heading h2 { margin: 0; }
 .lesson-heading .muted { font-size: .9rem; }
-.lesson-title .lesson-review { min-height: 2rem; font-size: inherit; }
+.lesson-title .muted:has(.lesson-recap) { display:flex; flex-wrap:wrap; align-items:center; column-gap:1rem; }
+.lesson-title .lesson-recap { display:inline-flex; align-items:center; column-gap:.45rem; }
+.lesson-recap .linkbtn { min-height: 2.5rem; font-size: inherit; }
 .lesson-selection { display: flex; flex-wrap: wrap; align-items: center; gap: .25rem 1rem; }
 .lesson-selection .btn { min-height:44px; }
 .follow-topics[open] { width: min(30rem, calc(100% - 1.25rem)); }
