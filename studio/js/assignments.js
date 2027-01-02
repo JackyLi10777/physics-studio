@@ -6,7 +6,9 @@ export function rememberAssignment(page, user, inWork = false) {
     const link = event.target.closest("a[data-assignment]");
     if (!link || event.defaultPrevented || event.metaKey || event.ctrlKey || event.altKey || event.shiftKey) return;
     event.preventDefault();
-    history.replaceState({ ...history.state, assignmentReturn: { uid: user.uid, id: link.dataset.assignment } }, "");
+    const assignmentReturn = { uid: user.uid, id: link.dataset.assignment };
+    if (inWork) assignmentReturn.top = link.getBoundingClientRect().top;
+    history.replaceState({ ...history.state, assignmentReturn }, "");
     const workList = inWork ? location.hash : undefined;
     location.hash = link.hash;
     history.replaceState({ fromAssignments: user.uid, workList }, "");
@@ -87,15 +89,18 @@ export async function assignmentList(user, filter = "todo", load, progress, timi
   const saved = history.state;
   let cls = saved?.workUser === user.uid && data.classes.some(c => c.id === saved.workClass) ? saved.workClass : "";
   const state = () => ({ workUser: user.uid, workClass: cls });
+  function filterByClass(id) {
+    cls = id;
+    history.replaceState(state(), "");
+    draw();
+  }
   function classPicker() {
     const { classes } = data;
     header.replaceChildren(heading);
     if (classes.length === 1) header.append(el("span", {class: "muted"}, classes[0].name));
-    if (classes.length > 1) header.append(el("select", { "aria-label": "Filter by class", onchange: event => {
-      cls = event.target.value;
-      history.replaceState(state(), "");
-      draw();
-    } }, [el("option", { value: "" }, "All classes"), ...classes.map(c =>
+    if (classes.length > 1) header.append(el("select", {
+      "aria-label": "Filter by class", onchange: event => filterByClass(event.target.value),
+    }, [el("option", { value: "" }, "All classes"), ...classes.map(c =>
       el("option", { value: c.id, selected: c.id === cls }, c.name))]));
   }
   classPicker();
@@ -144,20 +149,31 @@ export async function assignmentList(user, filter = "todo", load, progress, timi
     return el("li", {}, row);
   }
 
+  const rows = () => [...body.querySelectorAll("[data-assignment]")];
+  const findRow = id => rows().find(x => x.dataset.assignment === id);
+  function inView(element) {
+    const rect = element.getBoundingClientRect();
+    return rect.bottom > 0 && rect.top < window.innerHeight;
+  }
+  function restoreRow(link, top) {
+    const delta = link.getBoundingClientRect().top - top;
+    if (Math.abs(delta) >= 1) window.scrollBy({ top: delta, behavior: "instant" });
+  }
+
   let rollover;
   window.addEventListener("hashchange", () => window.clearTimeout(rollover), { once: true });
 
-  function draw(restore, updating = false) {
+  function draw(restore, preventScroll = false) {
     const { classes, pending, submitted } = data;
     const now = new Date();
     const start = +readDeadline(hkDay(now) + "T00:00");
     const matches = a => !cls || a.cls.id === cls;
     const groups = { todo: [], missing: [], done: submitted.filter(matches) };
-    for (const item of pending) {
-      if (!matches(item)) continue;
+    const statusOf = item => {
       const due = toDate(item.dueAt);
-      groups[due && due < now ? "missing" : "todo"].push(item);
-    }
+      return due && due < now ? "missing" : "todo";
+    };
+    for (const item of pending) if (matches(item)) groups[statusOf(item)].push(item);
     // Two deadlines may pass on an open page. Most recently missed still comes first.
     if (filter === "missing") groups.missing.sort(deadlineOrder(+now));
     // Recompute at the next deadline or Hong Kong midnight without fetching again.
@@ -178,14 +194,24 @@ export async function assignmentList(user, filter = "todo", load, progress, timi
       onclick: e => select(e, moved[0], moved[2], restore),
     }, moved[0] === "done" ? "Submitted · View in Done ›" : "Assignment moved to " + moved[1] + " ›"));
     if (!current.length) {
+      const scope = cls ? " for this class" : "";
       const empty = !classes.length ? "You haven’t joined a class yet." :
-        filter === "done" ? "No submissions yet." : filter === "missing" ? "No missing assignments." :
-        groups.missing.length ? "No upcoming assignments." : groups.done.length ? "All assignments submitted." : "No assignments yet.";
-      const message = el("p", { class: "work-empty", role: "status" }, empty);
+        filter === "done" ? "No submissions" + scope + " yet." :
+        filter === "missing" ? "No missing assignments" + scope + "." :
+        groups.missing.length ? "No upcoming assignments" + scope + "." :
+        groups.done.length ? "All assignments submitted" + scope + "." : "No assignments" + scope + " yet.";
+      const message = el("p", { class: "work-empty" }, el("span", { role: "status" }, empty));
       if (!moved && filter === "todo" && groups.missing.length) {
         message.append(" ", el("a", { href: "#/assignments/missing",
           onclick: e => select(e, "missing", "#/assignments/missing"),
         }, "See overdue work ›"));
+      } else if (!moved && cls && (filter === "done" ? submitted.length : pending.some(a => statusOf(a) === filter))) {
+        message.append(el("button", { class: "linkbtn", type: "button", onclick: () => {
+          const picker = header.querySelector("select");
+          picker.value = "";
+          filterByClass("");
+          picker.focus();
+        } }, "Show all classes"));
       }
       body.append(message);
     } else {
@@ -213,10 +239,9 @@ export async function assignmentList(user, filter = "todo", load, progress, timi
       if (upcoming) upcoming.before(weekStrip(start, week));
     }
     if (restore) {
-      const link = [...body.querySelectorAll("[data-assignment]")].find(x => x.dataset.assignment === restore);
-      const target = link || body.querySelector(".work-moved") || bar.querySelector("[aria-current]");
-      target?.focus({ preventScroll: updating });
-      if (updating && target) target.scrollIntoView?.({ block: "nearest" });
+      const target = findRow(restore) || body.querySelector(".work-moved") || bar.querySelector("[aria-current]");
+      target?.focus({ preventScroll });
+      return target;
     }
   }
   // A teacher can release answers or change a deadline in another tab.
@@ -231,21 +256,41 @@ export async function assignmentList(user, filter = "todo", load, progress, timi
 
   function redraw(updateClasses = false) {
     const focus = page.contains(document.activeElement) ? document.activeElement : null;
+    // A filter can retain focus while the student scrolls several screens
+    // away. A background refresh should keep the work in view, not the filter.
+    const visible = focus && inView(focus);
+    const anchor = window.scrollY > 0 && rows().find(inView);
+    const top = anchor && anchor.getBoundingClientRect().top;
     if (updateClasses) {
       if (!data.classes.some(c => c.id === cls)) cls = "";
       classPicker();
     }
     const id = focus?.dataset.assignment || focus?.dataset.movedId;
-    draw(id, true);
-    if (!focus || id) return;
+    const restored = draw(id, true);
+    if (anchor) {
+      const link = findRow(anchor.dataset.assignment);
+      if (link) restoreRow(link, top);
+    }
+    if (!focus) return;
+    if (id) {
+      if (visible) restored?.scrollIntoView?.({ block: "nearest" });
+      return;
+    }
     const replacement = focus.tagName === "SELECT" ? header.querySelector("select") :
       focus.dataset.day ? body.querySelector('button[data-day="' + focus.dataset.day + '"]') :
+      focus.tagName === "BUTTON" ? body.querySelector(".work-empty button") :
       body.querySelector('a[href="' + focus.hash + '"]');
     const target = replacement || body.querySelector("[aria-current=page]");
     target?.focus({ preventScroll: true });
-    target?.scrollIntoView?.({ block: "nearest", inline: "nearest" });
+    if (visible) target?.scrollIntoView?.({ block: "nearest", inline: "nearest" });
   }
-  draw(saved?.assignmentReturn?.uid === user.uid ? saved.assignmentReturn.id : null);
+  const back = saved?.assignmentReturn?.uid === user.uid && saved.assignmentReturn;
+  const restorePosition = Number.isFinite(back?.top);
+  const target = draw(back?.id, restorePosition);
+  if (target && restorePosition) {
+    if (target.dataset.assignment) restoreRow(target, back.top);
+    target.scrollIntoView?.({ block: "nearest" });
+  }
   if (saved?.workUser === user.uid && !saved.assignmentReturn)
     body.querySelector("[aria-current]")?.focus({preventScroll:true});
 }
