@@ -16,13 +16,17 @@ The starting point is my teacher’s [DSE Practice at b8b5e62](https://github.co
 
 The launcher normalises line endings, substitutes example email domains and updates asset versions before applying edits. Each `.edit` block starts with `@@ start removed added @@` followed by the new lines. Line numbers start at 1 and refer to the original file. The launcher checks the assembled file against a second SHA-256 digest. Changes made directly to generated files can disappear on the next start.
 
-## Compare the home pages
+## Compare both versions
 
-[reference.mjs](../trial/reference.mjs) loads the pinned home views in a separate document. It uses the source navigation, footer, dashboard code and styles, with local fonts and the same fictional class. The comparison skips sign-in and the live router. Its [bridge](../trial/bridge.mjs) only forwards document reads and counts. Closing it removes that document and returns focus to the comparison button.
+[compare.mjs](../trial/compare.mjs) matches the current screen to a view in the pinned source. [reference.mjs](../trial/reference.mjs) renders it in a separate document with local fonts and the same sample class. The comparison skips sign-in and the live router. Its [bridge](../trial/bridge.mjs) forwards document reads and counts, reuses the current practice or results summary and suppresses writes. Closing it removes the document and returns focus to the comparison button.
+
+The original assignment list is on Home. The original assignment editor starts blank and leaves the Studio draft alone. During a quiz, the preview reads the selections on the current screen, including unsaved choices. Teacher results use the same assignment ID. A released student receipt stays in Studio.
 
 In Studio, **Learn** links the counters to the corresponding work and results. A hand-in or reset in another tab invalidates the earlier progress request. **Classes** uses the submission count already loaded for each assignment. Changing the selected title updates the deadline and actions without opening a report. When another teacher tab publishes or edits an assignment, the dashboard reloads just that class, keeping the current selection where possible. The teacher tour skips actions that are unavailable, such as a discussion before anyone submits.
 
 ## Follow one assignment
+
+The optional [lesson guide](../trial/lesson.mjs) starts with an editable draft and follows the ID of the assignment actually created. [submitClassmates](../trial/seed.mjs) uses the sample submission handler for the other 11 students if requested. Alex submits through the normal quiz. The role links, classmates and same-tab guide bookmark belong to the demo. Leave them out of a school integration.
 
 1. In `.studio/js/student.js`, `loadAssignments` reads the student’s assignments and submissions separately from the recent practice feed. A long run of practice should never make a submitted assignment look unfinished.
 2. [assignments.js](../studio/js/assignments.js) groups the rows by status and due date. The seven-day strip uses Hong Kong dates. A timer updates the list at the next deadline or midnight. **Missing** means the deadline has passed and there is no submission. The class filter appears when there are multiple classes. Returning to the list restores the relevant row or offers a link to its new section.
@@ -31,11 +35,28 @@ In Studio, **Learn** links the counters to the corresponding work and results. A
 5. The local [bridge](../trial/bridge.mjs) links the student's receipt to the teacher's results for that assignment. It tells other tabs when a submission, reset or assignment change needs attention. It sends no answers. A new submission waits for the teacher to finish an edit before offering to reload the results.
 6. The [server](../trial/server.mjs) runs the handlers with test doubles and keeps the class in memory. The browser can reuse versioned static files and vendor assets for five minutes. Pages, responses to classroom requests and question figures stay out of the HTTP cache.
 
+Before showing responses, answers or working, the presentation calls `checkDiscussion` again. The teacher enters a show of hands for the current slide only. `comparison` uses separate denominators for submissions and votes. Blank submissions count towards the class total. Empty voting fields mean zero. The vote stays in the slide and is discarded on exit.
+
 ## From a result to the next question
 
 - **Learn** uses the existing progress read to suggest a small set. A corrected mistake becomes eligible for recall after three days. Otherwise the suggestion favours the topic with the most current mistakes. A draft takes priority.
 - **Marked unsure** is private to the browser tab. [Test myself](../studio/js/recall.js) checks the receipt before opening a set and checks assignment access again before showing a solution. This self-test creates no new submission.
+- **Try a different question** uses `afterCorrections` in [the functions changes](../changes/functions/index.js.edit). It pairs a correction with the first later eligible practice attempt at a previously untried question in the same book and subtopic. The student can also encounter that question through ordinary practice. `showTransfer` in [the student changes](../changes/js/student.js.edit) links directly to both questions. An old tab refreshes its suggestion if another tab has already completed it. A reserved question can hide a pair without promoting a later attempt to first place.
 - [Inquiry](../studio/js/inquiry.js) keeps a linked question and its experiment together. On a small screen the view switches between them, so the student keeps the same readings.
+
+## Check a paper
+
+Open **Check diagrams, tables & equations → Preview & print** in a fresh trial. This opens a separate tab with three existing samples. Keep their order for this check.
+
+| Item | Compare the preview with the printed page |
+| --- | --- |
+| Q1 · diagram | The arrows read 4 m/s and 8 m/s. Both heights are labelled h. |
+| Q2 · table | The two rows stay aligned. P has 0.50 kg and 12 K. Q has 1.50 kg and 8 K. |
+| Q3 · equation | The mass reads 2.0 × 10⁻²⁹ kg. Look for the minus sign, superscript and units. |
+
+Compare **Student copy** with **Teacher copy**. The student sees the same questions in the same order. Only the teacher gets the key (B, A, D) and three worked solutions. Switch back before printing the student paper. Check **Print / Save as PDF** and **Download Word (.docx)** separately.
+
+For original material, use an authorised local copy of the school project. Choose one existing example of each layout there. Compare its source with the student view, teacher preview, released working and both print copies. Check figure labels, option order, units and page breaks. Keep the originals in that environment and record any mismatch by view and question number. The sample check covers only the formats exercised here.
 
 ## What to compare before adopting a change
 

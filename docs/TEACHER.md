@@ -1,6 +1,6 @@
 # 老師試用指南
 
-我以老師的 [DSE Practice](https://github.com/syssch/physics)（原名 SYSS Physics Practice） 為基礎，嘗試改進交功課、溫習和課堂講解的流程。您可以在自己的電腦同時扮演學生和老師，看看同一份功課在兩邊如何顯示。
+我以老師的 [DSE Practice](https://github.com/syssch/physics)（原名 SYSS Physics Practice）為基礎，嘗試改進交功課、溫習和課堂講解的流程。您可以先看[約 37 秒的操作示範](lesson.gif)，再用自己的電腦試教一課。
 
 [複製英文指令給 AI 助手](TRY-LOCALLY.md) · [下載 ZIP](https://github.com/JackyLi10777/physics-studio/archive/refs/heads/main.zip) · [原平台與試用版對照](../README.md#what-changed)
 
@@ -8,13 +8,28 @@
 
 電腦需已安裝 [Node.js](https://nodejs.org/) 22.12 或以上版本及 npm。Windows 用戶解壓後可直接雙擊 **Start-Physics.cmd**。首次啟動會從 npm 和 GitHub 下載所需檔案，然後在瀏覽器開啟首頁。其他系統可按[手動啟動步驟](TRY-LOCALLY.md#manual-setup-on-windows-macos-or-linux)操作。
 
-保留啟動視窗，選 **Try as student** 或 **Try as teacher**。試用時可在頁頂切換學生和老師身分。兩者共用模擬班別 4A Physics，毋須登入學校帳戶。
+保留啟動視窗，按 **Teach a lesson** 跟着導覽試教。也可選 **Try as student** 或 **Try as teacher** 自由試用，隨時在頁頂切換身分。兩者共用模擬班別 4A Physics，毋須登入學校帳戶。
 
 我未能讀取老師的題庫，因此使用 AI 製作了 104 條示例題目、選項、答案、解題步驟和 6 幅題圖，包括兩球落地的例子。班內 12 名學生和交卷紀錄均屬虛構。
 
-## 用同一班的資料比較兩個首頁
+## 試教一課，看看同學有沒有改變想法
 
-在 **Learn** 或 **Classes** 按頁頂的 **Compare home**（手機顯示 **Compare**），便可查看 [DSE Practice（b8b5e62）](https://github.com/syssch/physics/tree/b8b5e623a8a712528f33d9542f62152248d2dc81) 如何顯示同一班的資料。這個畫面只供對照。按 **Back to Studio** 或 Esc 即可返回原頁。
+1. **派功課**　按 **Teach a lesson**，打開預先選好三題的 **Time in the air**。按 **Review assignment → Assign to 4A Physics**。預設會模擬另外 11 名同學交卷，派發前可取消勾選。
+2. **試答**　按 **Open as Alex**，完成三題並確認交卷。此時 Alex 看到分數，仍須等老師公布解答。
+3. **講解**　按 **Review as Ms Lam**，查看每題的答對人數。按 **Release answers & solutions now** 並確認。選第 2 題，按 **Present Q2 & take a vote**。開始投影後，畫面只顯示題目和選項。
+4. **再問一次**　請同學舉手表決。按 **Take a vote**，例如在 A 填 8、C 填 2，再按 **Compare**。先讓同學解釋想法，然後按 **Show answer** 和 **Show solution**。
+
+![第 2 題的功課及舉手表決結果並排顯示](vote.png)
+
+圖中交卷的 12 人有 4 人選 A，舉手的 10 人則有 8 人選 A。兩欄各按實際人數計算。您只需輸入每個選項的人數，離開該題便會清除票數。這次表決不會更改成績。
+
+按 **End presentation**，停止分享畫面後才按 **Return to results**，再按 **View as Alex** 查看同一份功課的解題步驟。中途離開導覽，可在同一分頁按 **Home → Continue lesson** 接着試用。
+
+## 比較兩個版本
+
+在 **Learn** 或 **Classes** 按頁頂的 **Compare home**（手機顯示 **Compare**），便可查看 [DSE Practice（b8b5e62）](https://github.com/syssch/physics/tree/b8b5e623a8a712528f33d9542f62152248d2dc81) 如何顯示同一班的資料。其他可對照的畫面包括功課清單、選題、作答、成績及編排功課。試試答一題後按 **Compare questions**，查看同一題及剛才選的答案。按 **Back to Studio** 或 Esc 返回原頁，毋須交卷。
+
+編排功課時，對照畫面會顯示原版的空白表格。手機上可左右滑動查看較寬的選題欄。返回試用版後，剛才編排的題目仍會保留。
 
 - **學生**　**To hand in** 可查看待交功課，**Sets done** 可翻查成績，**Daily card** 可直接閱讀當天的解說。首頁會先顯示今天到期的功課，其次是已開始作答的功課。
 - **老師**　按 **Show me how** 可跟着畫面逐步試用。按深藍色橫欄內的功課名稱，從 **Flight & collisions** 轉到 **Motion essentials**，看看限期、交卷人數和可用操作如何轉換。
@@ -45,6 +60,10 @@
 
 **Learn** 會適時提醒 Alex 重做三天前改正的題目。若暫時沒有到期的題目，便會優先建議重溫錯題最多的課題。
 
+想知道 Alex 換一條題目是否仍會答對，可在剛開啟的試用班別選 **Revisit mistakes**，在 **Kinematics** 下按 **Try a different question**。交卷後按 **Back to Review**，可並排查看改正原題的日期和首次作答另一題的結果。按日期可重看作答紀錄。
+
+<img src="review-phone.png" alt="手機版溫習頁把改正原題與試答另一題的紀錄並排顯示" width="280">
+
 ## 再試一次派功課
 
 切換至老師身分，開啟 **Classes**。在 **4A Physics** 旁按 **New assignment**，填寫名稱，按 **Add question** 選兩題，再按 **Done**。調整題目次序時，可在 **Student preview** 查看學生會看到的內容。
@@ -52,6 +71,16 @@
 按 **Review assignment** 核對班別、限期及公布答案的時間，最後按 **Assign to 4A Physics**。學生的 **To do** 清單會出現新功課。若只想稍後繼續編輯，可按 **Save draft**，保留原來的分頁。
 
 ![老師編排題目及查看學生預覽](builder.png)
+
+## 核對題圖、表格和算式
+
+在啟動畫面選 **Check diagrams, tables & equations**，再按 **Preview & print**。先看 **Student copy** 的三題，再轉到 **Teacher copy**。
+
+- 第 1 題的兩個小球分別標示 4 m/s 和 8 m/s，兩幅圖的高度相同。
+- 第 2 題的表格中，P 的溫度升幅為 12 K，Q 為 8 K。
+- 第 3 題的質量差為 2.0 × 10⁻²⁹ kg，留意負號和指數。
+
+按 **Print / Save as PDF** 查看列印效果。教師版另附答案 **B、A、D** 和解題步驟。切回學生版，確認解答已隱藏。若打算採用其中一項改動，可在校方准許的環境用原有教材再作核對。
 
 ## 用全班的答案備課
 
@@ -69,4 +98,4 @@
   <img src="launch.png" alt="比較兩個發射高度下的飛行時間和水平距離" width="280">
 </p>
 
-試用完畢，在啟動視窗按 **Ctrl+C**。再次啟動時，模擬班別會回復原來的狀態。若想研究其中一項改動，可把[英文審閱指令](AI-REVIEW.md)交給 AI 助手。
+試用完畢，在啟動視窗按 **Ctrl+C**。再次啟動時，模擬班別會回復原來的狀態。想採用個別改動，可按[功能對照表](AI-REVIEW.md)選一項，再把相應的英文指令交給 AI 助手。
