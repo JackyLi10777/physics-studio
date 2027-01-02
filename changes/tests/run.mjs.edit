@@ -2875,7 +2875,7 @@ ok(csvName.endsWith(".csv"), "CSV export requests a file download");
   fake.setUser(T); await sleep(50); await go("#/t"); await waitFor(() => byText(".teacher-home h1", "Classes"), "teacher home");
 @@ 1036 1 1 @@
   await go("#/t"); await waitFor(() => byText(".teacher-home h1", "Classes"), "teacher home");
-@@ 1085 0 560 @@
+@@ 1085 0 570 @@
 }
 
 console.log("9j. mixed sets, release boundaries, correction follow-up and day-three reading");
@@ -3008,16 +3008,26 @@ console.log("9j. mixed sets, release boundaries, correction follow-up and day-th
         ok((await previewReview()).transfer?.next?.correction.attemptId === "mix_correct",
           "remembering the original still leaves an untried example");
         fake.store.set("attempts/checked", { ...attempt(key, 1), questionIds: [partner], responses: { [partner]: bundle.answers[partner] } });
+        const spare = bundle.questions.find(item => ![id, partner].includes(item.id) && bundle.answers[item.id]).id;
+        fake.store.set("meta/questionIndex", { data: JSON.stringify({ ...index, [spare]: tag }) });
+        const beforeStaleDraw = sessions();
         const compared = (await previewReview()).transfer;
         ok(!compared.next && compared.recent[0]?.outcome === "correct" &&
           compared.recent[0].attempt.attemptId === "checked" && compared.recent[0].correction.attemptId === "mix_correct" &&
-          (await api.startPractice(pick).catch(e => e)).code === "not-found",
-          "the first different question links both results and cannot be drawn again as untried");
+          (await api.startPractice(pick).catch(e => e)).code === "not-found" && sessions() === beforeStaleDraw,
+          "a stale second tab cannot draw a spare question once the first pair is complete");
+        fake.store.set(hold, { questionIds: [partner], reveal: "manual", dueAt: stamp(1) });
+        ok(!(await previewReview()).transfer, "reserving the first try hides the pair without reopening it");
+        fake.store.set("attempts/later", { ...attempt(key, 0), questionIds: [spare], responses: {} });
+        ok(!(await previewReview()).transfer, "a later try never replaces the reserved first attempt");
+        fake.store.delete(hold);
+        ok((await previewReview()).transfer?.recent[0].attempt.attemptId === "checked",
+          "lifting the reservation restores the same comparison");
         fake.store.set(hold, { questionIds: [id], reveal: "manual", dueAt: stamp(1) });
         ok(!(await previewReview()).transfer, "a reserved correction also leaves the comparison");
       } finally {
         fake.store.set("meta/questionIndex", originalIndex);
-        for (const name of [hold, "attempts/recalled", "attempts/checked"]) fake.store.delete(name);
+        for (const name of [hold, "attempts/recalled", "attempts/checked", "attempts/later"]) fake.store.delete(name);
       }
     }
     const due = await api.startMistakes({ preview: true });

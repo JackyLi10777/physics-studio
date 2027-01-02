@@ -752,7 +752,7 @@ export async function practisePage(user, mode = "") {
   const resume = el("div");
   const memory = drafts.find(d => d.revisit);
   if (memory) later.append(memoryResume(memory));
-  const mistakes = mistakesPanel(user.uid, books, redo, later, mode === "mistakes/topics", preview);
+  const mistakes = mistakesPanel(user, books, redo, later, mode === "mistakes/topics", preview);
   // Both choices keep their own selection. Switching never issues a practice set.
   function choose(retry) {
     panel.hidden = retry;
@@ -1009,7 +1009,8 @@ async function showFlagged(user, host) {
   ]));
 }
 
-function showTransfer(uid, host, { next, recent }) {
+function showTransfer(user, host, { next, recent }) {
+  const uid = user.uid;
   const section = el("section", { class: "transfer", "aria-label": "After corrections" });
   function link({ attemptId, number, time }, label, subtopic) {
     const date = schoolDate(new Date(time), { day: "numeric", month: "short" });
@@ -1034,9 +1035,8 @@ function showTransfer(uid, host, { next, recent }) {
       } catch (e) {
         if (!button.isConnected || host.hidden) return;
         if (/not-found$/.test(e?.code)) {
-          const message = el("span", { role: "status", tabindex: "-1" }, "This question is no longer available.");
-          button.replaceWith(message);
-          message.focus();
+          toast("Your review list has changed.");
+          await practisePage(user, "mistakes");
         } else toast(practiceStartError(e), "error");
       } finally {
         button.disabled = false;
@@ -1060,8 +1060,9 @@ function showTransfer(uid, host, { next, recent }) {
     section.append(rows);
   }
   if (section.childElementCount) host.append(section);
-@@ 289 4 4 @@
-function mistakesPanel(uid, books, redo, later, chooseTopics, preview) {
+@@ 289 4 5 @@
+function mistakesPanel(user, books, redo, later, chooseTopics, preview) {
+  const uid = user.uid;
   const saved = history.state?.redoPicker?.uid === uid ? history.state.redoPicker : null;
   const info = el("p", { class: "muted", role: "status", tabindex: "-1" });
   const countSel = el("select", { "aria-label": "Number of questions" });
@@ -1104,7 +1105,7 @@ function mistakesPanel(uid, books, redo, later, chooseTopics, preview) {
   function show(r) {
     const memory = memoryReview(r, later.firstElementChild);
     if (memory) later.append(memory);
-    if (r.transfer) showTransfer(uid, later, r.transfer);
+    if (r.transfer) showTransfer(user, later, r.transfer);
     tour.hidden = !later.querySelector("button");
     if (!r.available) { info.textContent = "No mistakes to redo right now."; return; }
     redo.append(el("span", {}, " (" + r.available + ")"));

@@ -190,17 +190,22 @@ async function questionIndex() {
 @@ 215 2 0 @@
 @@ 218 4 1 @@
   const ix = await questionIndex();
-@@ 232 0 12 @@
+@@ 232 0 17 @@
   const correction = request.data?.afterCorrection;
   if (correction) {
-    // Another set may have been submitted, reset or reserved since Review opened.
-    const prior = await db.collection("attempts").where("uid", "==", user.uid).select("questionIds", "submittedAt").get();
-    const source = prior.docs.find(d => d.id === correction.attemptId);
-    const id = source?.get("questionIds")?.[correction.number - 1];
-    if (!id || blocked.has(id) || source.get("submittedAt")?.toMillis() !== correction.time ||
-        !entries.some(e => e.id === id && e.topic === topic && e.subtopics.includes(subtopic)))
+    // Recheck the pairing, not just the availability of a different question.
+    // Another tab may already have completed this check. Only this book can match.
+    const { visible } = await visibleHistory(user.uid);
+    const prior = new Set(visible.flatMap(a => a.questionIds || []));
+    const ids = [...prior].filter(id => ix?.[id]?.t === topic);
+    const { answers } = await loadKeys(ids);
+    const tag = JSON.stringify([topic, subtopic]);
+    const eligible = id => !blocked.has(id) && withinLimit(limit, ix[id].c);
+    const current = afterCorrections(visible, answers, ix, eligible, new Set([tag]))?.next?.correction;
+    if (!current || current.attemptId !== correction.attemptId ||
+        current.number !== correction.number || current.time !== correction.time)
       throw new HttpsError("not-found", "Reopen Review for your latest questions.");
-    prior.forEach(d => { for (const q of d.get("questionIds") || []) blocked.add(q); });
+    for (const q of prior) blocked.add(q);
   }
   const available = e => e.id !== excludeId && !blocked.has(e.id);
 @@ 237 2 1 @@
@@ -231,7 +236,7 @@ async function questionIndex() {
     minLikes: minLikes || null, ...draw, requestedCount: count, submitted: false, createdAt: FieldValue.serverTimestamp(),
 @@ 252 1 1 @@
   return { sessionId: ref.id, ...draw, title };
-@@ 255 7 141 @@
+@@ 255 7 142 @@
 // Progress and redo must agree on which assignments have released their answers.
 // Fetch distinct assignments together instead of waiting on one read per result.
 async function visibleHistory(uid) {
@@ -258,7 +263,7 @@ function afterCorrections(visible, answers, ix, eligible, untried) {
     const time = a.submittedAt?.toMillis?.();
     if (!Number.isFinite(time)) continue;
     for (const [index, id] of (a.questionIds || []).entries()) {
-      if (!answers[id] || !eligible(id)) continue;
+      if (!answers[id] || !ix[id]) continue;
       const right = a.responses?.[id] === answers[id];
       const previous = seen.get(id);
       seen.set(id, right);
@@ -275,9 +280,10 @@ function afterCorrections(visible, answers, ix, eligible, untried) {
           pending.delete(tag);
         } else if (open && time > open.correction.time && previous === undefined &&
                    a.mode === "practice" && a.kind !== "mistakes" && (!a.checkTopic || a.checkTopic === subtopic)) {
-          results.push({ subtopic, correction: open.correction, attempt: receipt,
-            outcome: right ? "correct" : a.responses?.[id] ? "missed" : "skipped" });
+          // A new reservation hides the pair. It never promotes a later try to first.
           pending.delete(tag);
+          if (eligible(open.id) && eligible(id)) results.push({ subtopic, correction: open.correction, attempt: receipt,
+            outcome: right ? "correct" : a.responses?.[id] ? "missed" : "skipped" });
           break; // Count a shared question once.
         }
       }
@@ -285,7 +291,7 @@ function afterCorrections(visible, answers, ix, eligible, untried) {
   }
   let ready;
   for (const [tag, item] of pending)
-    if (untried.has(tag) && (!ready || item.correction.time > ready.correction.time)) ready = item;
+    if (eligible(item.id) && untried.has(tag) && (!ready || item.correction.time > ready.correction.time)) ready = item;
   const next = ready && { topic: ready.topic, subtopic: ready.subtopic, correction: ready.correction };
   const recent = results.slice(-3).reverse();
   if (next || recent.length) return { ...(next && { next }), recent };
