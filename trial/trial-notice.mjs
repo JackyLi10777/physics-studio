@@ -7,7 +7,7 @@ export function trialBar(role) {
   }
   return '<nav class="try syss-bar" data-account="'+role+'" aria-label="Local demo">' +
     '<a href="/" class="syss-bar-brand" aria-label="Demo home"><span class="syss-bar-dot"></span>Home</a>' +
-    '<button class="compare-home" aria-haspopup="dialog" aria-label="Compare home with DSE Practice"><i class="ti ti-layout-columns" aria-hidden="true"></i>Compare<span class="long"> home</span></button>' +
+    '<button class="compare-home" hidden aria-haspopup="dialog" aria-label="Compare home with DSE Practice"><i class="ti ti-layout-columns" aria-hidden="true"></i>Compare<span class="long"> home</span></button>' +
     '<button class="sample-origin" aria-haspopup="dialog" aria-label="About this demo, AI samples and school sites">About<span class="long"> this demo</span></button>' +
     '<div class="roles">'+roleLink('student','Student','#/','Alex')+roleLink('teacher','Teacher','#/t','Ms Lam')+'</div></nav>';
 }
@@ -31,32 +31,20 @@ export function labelTrial(site, sourceShell) {
     <p>These open in a new tab. Use DSE Practice for your actual assignments.</p>
     ${sites}
   </dialog>
-  <dialog id="compare-home" aria-labelledby="compare-title">
+  <dialog id="compare-home" aria-labelledby="compare-title" aria-describedby="compare-label">
     <form method="dialog">
-      <div><h2 id="compare-title">DSE Practice</h2><span>Same class · View only</span></div>
+      <div><h2 id="compare-title">DSE Practice</h2><span id="compare-label"></span></div>
       <button class="btn" autofocus>Back to Studio</button>
     </form>
   </dialog>
+  <script type="module" src="/compare.mjs"></script>
   <script>
   {
     const info = document.getElementById('trial-origin');
     const about = document.querySelector('.sample-origin');
     about.onclick = () => info.showModal();
     info.onclose = () => about.focus({preventScroll:true});
-    const compare = document.getElementById('compare-home');
-    const open = document.querySelector('.compare-home');
-    open.onclick = () => {
-      const frame = document.createElement('iframe');
-      frame.title = 'DSE Practice home with sample data';
-      frame.src = '/reference/?as=' + document.body.dataset.view;
-      compare.append(frame);
-      compare.showModal();
-    };
-    compare.onclose = () => {
-      compare.querySelector('iframe')?.remove();
-      open.focus({preventScroll:true});
-    };
-    window.addEventListener('hashchange', () => { compare.close(); info.close(); });
+    window.addEventListener('hashchange', () => info.close());
   }
   </script></body>`);
   for (const file of ["js/teacher.js", "js/docx.js"]) {

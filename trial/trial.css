@@ -20,8 +20,7 @@
 @media (hover:hover) {
   .try :is(button,a):hover { color:white; text-decoration:underline; }
 }
-body[data-view=student] .try[data-account=teacher] .compare-home,
-body:not([data-view=student]:has(.student-home),[data-view=teacher]:has(.teacher-home)) .compare-home,
+.try button.compare-home[hidden],
 body:has(.projector) :is(.try,.skip-link),body.printmode .try { display:none; }
 .skip-link:focus { position:fixed; z-index:130; }
 #app:focus { outline:0; }
@@ -63,6 +62,8 @@ body:has(.projector) :is(.try,.skip-link),body.printmode .try { display:none; }
 #compare-home[open] { width:min(1480px,96vw); height:94dvh; max-height:96dvh; display:flex; flex-direction:column; }
 #compare-home form { padding:.8rem 1.15rem; font-size:.84rem; color:var(--muted); }
 #compare-home h2 { color:var(--fg); }
+#compare-home .btn { flex:none; min-height:44px; }
+body:has(#compare-home[open]) { overflow:hidden; }
 #compare-home iframe { display:block; width:100%; min-height:0; flex:1; border:0; }
 @media(max-width:760px) {
   #compare-home[open] { width:100%; max-width:100%; margin:0; height:100dvh; max-height:100dvh; border:0; border-radius:0; }

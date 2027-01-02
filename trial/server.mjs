@@ -60,13 +60,15 @@ const shell=site['index.html']
   .replace(/https:\/\/cdn.jsdelivr.net\/npm\/@tabler\/icons-webfont@[^/]+\/dist\//g,'/icons/')
   .replace(/https:\/\/cdnjs.cloudflare.com\/ajax\/libs\/mathjax\/[^/]+\/es5\/tex-mml-chtml.min.js/,'/math/tex-mml-chtml.js');
 const csp="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self'; font-src 'self' data:; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'";
-// Reuse the original page shell and CSS for the read-only home comparison.
+// Reuse the original page shell and CSS for the read-only comparisons.
 // Serve only verified browser modules. The config, icons, fonts and data stay local.
-const homePreview = '<!doctype html><html lang="en"><head><meta charset="utf-8">' +
-  '<meta name="viewport" content="width=device-width,initial-scale=1"><title>DSE Practice · Home preview</title>' +
+const sourcePreview = '<!doctype html><html lang="en"><head><meta charset="utf-8">' +
+  '<meta name="viewport" content="width=device-width,initial-scale=1"><title>DSE Practice · Preview</title>' +
   '<link rel="stylesheet" href="/icons/tabler-icons.min.css"><link rel="stylesheet" href="/css/lettering.css">' +
   '<link rel="stylesheet" href="css/app.css"><link rel="stylesheet" href="css/style.css">' +
   '<style>body :is(a,button,input,select){pointer-events:none} html {color-scheme:light dark}</style>' +
+  sourceShell.match(/<script>\s*window\.MathJax[\s\S]*?<\/script>/)[0] +
+  '<script defer src="/math/tex-mml-chtml.js"></script>' +
   '<script defer src="/js/vendor/purify.min.js"></script><script type="module" src="reference.mjs"></script>' +
   '</head>' + sourceShell.slice(sourceShell.indexOf('<body>'));
 const host=()=> '127.0.0.1:'+server.address().port;
@@ -95,7 +97,7 @@ const server=http.createServer(async(req,res)=>{
  if(path==='/reference/' && ['teacher','student'].includes(url.searchParams.get('as'))){
   res.setHeader('Content-Security-Policy',csp.replace("frame-ancestors 'none'","frame-ancestors 'self'"));
   res.writeHead(200,{'Content-Type':'text/html; charset=utf-8'});
-  res.end(homePreview);return;
+  res.end(sourcePreview);return;
  }
  if(path==='/'||path==='/index.html'){
   const role=url.searchParams.get('as');
@@ -117,6 +119,7 @@ const server=http.createServer(async(req,res)=>{
  if (path==='/reference/reference.mjs') file=local('reference.mjs');
  if(/^\/(js|css)\//.test(path)||/^\/(favicon(-32)?|apple-touch-icon|trajectory)\.(png|svg)$/.test(path))file=client(path.slice(1));
  if(/^\/(core|firestore|auth|app|storage|rules)\.mjs$/.test(path))file=client('tests/fakes'+path);
+ if(path==='/compare.mjs')file=local('compare.mjs');
  if(path==='/trial.css')file=local('trial.css');
  if(path==='/bridge.mjs')file=local('bridge.mjs');
  if(path==='/lesson.css'||path==='/lesson.mjs')file=local(path.slice(1));

@@ -116,7 +116,18 @@ export async function getDocs(q){
  }
  return {docs,size:docs.length,empty:docs.length===0,forEach:f=>docs.forEach(f)};
 }
-export const httpsCallable=(_,name)=>data=>ask('call',name,data??{});
+// The original Practise and My results pages each request an aggregate that
+// Studio has already requested. Reuse it on the same page without using
+// another allowance or creating a practice session in the comparison.
+export const httpsCallable=(_,name)=>data=>{
+ const summary = name === 'myProgress' || (name === 'startMistakes' && data?.preview && !data.fromAttempt);
+ if (reference && summary) {
+  return window.frameElement?.summary?.[name] ?? Promise.reject(new Error('Reopen this page to compare progress.'));
+ }
+ const result = ask('call',name,data??{});
+ if (summary && app && (data?.includePractice || data?.results)) app.compareSummary = { [name]: result };
+ return result;
+};
 export const setDoc=(...a)=>ask('setDoc',...a),updateDoc=(...a)=>ask('updateDoc',...a),deleteDoc=(...a)=>ask('deleteDoc',...a),addDoc=(...a)=>ask('addDoc',...a);
 export function writeBatch(){let actions=[];return {set:(...a)=>actions.push(()=>setDoc(...a)),update:(...a)=>actions.push(()=>updateDoc(...a)),delete:(...a)=>actions.push(()=>deleteDoc(...a)),commit:async()=>{for(const f of actions)await f()}}}
 export async function getDownloadURL(r){
