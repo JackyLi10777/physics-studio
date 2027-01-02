@@ -5,7 +5,7 @@ import { readFileSync,existsSync,statSync } from 'node:fs';
 import { fake, Timestamp } from '../.studio/tests/fakes/core.mjs';
 import * as fs from '../.studio/tests/fakes/firestore.mjs';
 import { httpsCallable } from '../.studio/tests/fakes/functions.mjs';
-import { seed } from './seed.mjs';
+import { seed, submitClassmates } from './seed.mjs';
 import {labelTrial,trialBar} from "./trial-notice.mjs";
 import { inputs } from '../tools/base.mjs';
 const require=createRequire(import.meta.url), Module=require('module'), mocks=require('../.studio/tests/fakes/admin.cjs'), original=Module._load;
@@ -22,13 +22,25 @@ const local=s=>new URL(s,import.meta.url);
 const client=s=>new URL(s,root);
 const read=u=>readFileSync(u,'utf8');
 const roles=await seed(fake,Timestamp,httpsCallable);
-async function rpc({role,op,args}){
+async function rpc({role,op,args,lesson}){
  if(!Object.hasOwn(roles,role))throw Error('Choose a demo role');
  fake.user=roles[role];
  if(op==='call'&&Object.hasOwn(fake.handlers,args[0])&&!fake.handlers[args[0]].__trigger)return httpsCallable(null,args[0])(args[1]);
  if(op==='getDoc'){const s=await fs.getDoc(args[0]);return {id:s.id,value:s.data()}}
  if(op==='count')return (await fs.getCountFromServer(args[0])).data().count;
  if(op==='getDocs'){const s=await fs.getDocs(args[0]);return s.docs.map(d=>({id:d.id,ref:d.ref,value:d.data()}))}
+ if (lesson && role === 'teacher' && op === 'setDoc' &&
+     /^classes\/demo\/assignments\/id\w+$/.test(args[0]?.path) && !fake.store.has(args[0].path)) {
+  await fs.setDoc(...args);
+  // A problem simulating classmates must never turn a successful assignment
+  // into a failed write or cause the editor to create a duplicate.
+  try {
+   await submitClassmates(fake, httpsCallable, args[0].path.split('/').pop());
+   return {simulated:true};
+  } catch {
+   return {simulated:false};
+  }
+ }
  if(['setDoc','addDoc','deleteDoc','updateDoc'].includes(op))return fs[op](...args);
  throw Error('Unsupported in preview');
 }
@@ -89,7 +101,11 @@ const server=http.createServer(async(req,res)=>{
   const role=url.searchParams.get('as');
   const trial=role==='student'||role==='teacher';
   res.writeHead(200,{'Content-Type':'text/html; charset=utf-8'});
-  res.end(trial?shell.replace('<header class="topbar">',trialBar(role)+'<header class="topbar">'):read(local('welcome.html')));return;
+  if (!trial) { res.end(read(local('welcome.html'))); return; }
+  const lesson = url.searchParams.has('lesson')
+   ? '<link rel="stylesheet" href="/lesson.css"><script type="module" src="/lesson.mjs"></script>' : '';
+  res.end(shell.replace('<script type="module" src="js/app.js',lesson+'<script type="module" src="js/app.js')
+    .replace('<header class="topbar">',trialBar(role)+'<header class="topbar">'));return;
  }
  if(/^\/figures\/lab(?:[12456]|103)\.png$/.test(path)&&fake.files.has(path.slice(1))){
   res.writeHead(200,{'Content-Type':'image/png'});res.end(fake.files.get(path.slice(1)));return
@@ -103,6 +119,7 @@ const server=http.createServer(async(req,res)=>{
  if(/^\/(core|firestore|auth|app|storage|rules)\.mjs$/.test(path))file=client('tests/fakes'+path);
  if(path==='/trial.css')file=local('trial.css');
  if(path==='/bridge.mjs')file=local('bridge.mjs');
+ if(path==='/lesson.css'||path==='/lesson.mjs')file=local(path.slice(1));
  if(path.startsWith('/icons/'))file=local('../node_modules/@tabler/icons-webfont/dist/'+path.slice(7));
  if(path.startsWith('/math/'))file=local('../node_modules/mathjax/es5/'+path.slice(6));
  const type=mime[path.split('.').pop()];

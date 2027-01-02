@@ -47,30 +47,25 @@
     .sky svg{position:absolute;right:0;height:100%;width:46%;overflow:visible}
     .guide{grid-area:1/2/3/3;height:100%;background:center/contain no-repeat url(/js/vendor/physics-guide.png)}
     [data-theme=dark] .guide{background-image:url(/js/vendor/physics-guide-dark.png)}
-    nav{display:flex;flex-wrap:wrap;gap:.9rem;margin-top:1.6rem}
-    nav a{border-radius:.8rem;min-height:3.2rem;text-decoration:none;display:grid;place-items:center;
-      padding:.6rem 1.4rem;font:900 1.1rem/1.3 var(--heading);text-align:center}
-    nav a:first-child{background:white;color:#0d439c;box-shadow:0 3px 0 #90b6ec}
-    nav a:last-child{color:white;box-shadow:inset 0 0 0 2px #a5caff}
+    nav{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));max-width:27rem;gap:.8rem;margin-top:1.6rem}
+    nav a{border-radius:.8rem;min-height:2.9rem;text-decoration:none;display:grid;place-items:center;
+      padding:.55rem 1rem;font:900 1rem/1.3 var(--heading);text-align:center}
+    nav a:not(:first-child){color:white;box-shadow:inset 0 0 0 2px #a5caff}
+    nav a:first-child{grid-column:1/-1;font-size:1.18rem;min-height:3.25rem;background:var(--gold);color:#10294d;box-shadow:0 3px 0 #ba8414}
     nav a:focus-visible{outline-color:var(--gold);outline-offset:5px}
     nav a:active{transform:translateY(2px)}
-    .flow,.paths{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));column-gap:3rem;padding-inline:1rem}
-    .flow{padding-block:1.65rem;border-bottom:1px solid var(--rule)}
-    .flow a{min-height:2.75rem;display:grid;grid-template-columns:auto minmax(0,1fr);gap:.15rem .9rem;text-decoration:none;align-content:start}
-    .step{grid-row:span 2;display:grid;place-items:center;padding:.5rem;align-self:start;min-width:2.75rem;
-      background:var(--hover);border-radius:50%;font:900 1.25rem/1.4 var(--heading)}
-    .flow strong{font:900 1.16rem/1.35 var(--heading)}
-    .flow small{font-size:.94rem;font-weight:400;color:var(--muted);text-wrap:pretty}
+    .paths{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));column-gap:3rem;padding-inline:1rem}
     .paths{margin-block:1.45rem}
     h2{margin-bottom:.5rem}
     .paths a{min-height:2.875rem;display:flex;align-items:center;justify-content:space-between;
       gap:.8rem;text-decoration:none;padding:.5rem 0;color:var(--ink);font-weight:500}
     .paths a+a{border-top:1px solid var(--rule)}
+    .paths a[target]::after{content:"↗";border:0;transform:none;width:auto;height:auto;margin-right:.25rem}
     .paths a::after{content:"";flex:none;width:.42rem;height:.42rem;color:var(--link);
       border:solid currentColor;border-width:2px 2px 0 0;transform:rotate(45deg);margin-right:.5rem}
     @media (hover:hover){
       .paths a:hover{background:var(--hover);color:var(--link)}
-      nav a:hover,.flow a:hover strong{text-decoration:underline}
+      nav a:hover{text-decoration:underline}
     }
     footer{padding:1.2rem 1rem 0;border-top:1px solid var(--rule);text-align:center;color:var(--muted);font-size:.92rem}
     footer p+p{margin-top:.35rem}
@@ -81,9 +76,7 @@
       .lead{font-size:1rem}
       nav{gap:.65rem;margin-top:1.2rem}
       nav a{font-size:1rem;padding-inline:.85rem}
-      .flow,.paths{column-gap:1.5rem;padding-inline:.3rem}
-      .flow strong{font-size:1rem}
-      .flow small{font-size:.88rem}
+      .paths{column-gap:1.5rem;padding-inline:.3rem}
     }
     @container (max-width:42em){
       header{padding:1.2rem;border-radius:1rem}
@@ -95,28 +88,21 @@
       .sky svg{height:65%;mask-image:linear-gradient(black 80%,transparent)}
       .sky{mask-image:linear-gradient(to right,transparent 60%,black 77%)}
       nav{grid-column:1/-1}
-      nav a{flex:1 1 7rem;font-size:1rem;padding:.5rem .3rem;min-height:3rem}
-      .flow{padding-block:1.3rem}
-      .flow a{column-gap:.65rem}
+      nav a{font-size:1rem;padding:.5rem .3rem;min-height:3rem}
       footer{padding-inline:.3rem;text-align:left}
-      .flow,.paths{grid-template-columns:minmax(0,1fr);row-gap:1.25rem}
-      .flow strong{font-size:clamp(1rem,5cqi,1.1rem)}
-      .flow small{font-size:.9rem}
+      .paths{grid-template-columns:minmax(0,1fr);row-gap:1.25rem}
     }
     @container (max-width:22em){
       header{padding:1rem}
       .cohort{font-size:.78rem}
       nav a{font-size:.92rem}
-      .step{min-width:2rem;padding:.3rem;font-size:1rem}
     }
     @container (max-width:17em){
       header{grid-template-columns:minmax(0,1fr);padding:5cqi}
-      .guide,.sky,.step,.paths a::after{display:none}
-      .flow a{grid-template-columns:minmax(0,1fr)}
+      .guide,.sky,.paths a::after{display:none}
     }
     @media(forced-colors:active){
       nav a{border:1px solid LinkText}
-      .step{outline:1px solid CanvasText}
     }
   </style>
 </head>
@@ -126,7 +112,7 @@
       <div>
         <p class="cohort">4A Physics · Local demo</p>
         <h1>Physics Studio</h1>
-        <p class="lead">Hand in your work as Alex. Review it as Ms Lam.</p>
+        <p class="lead">Set work as Ms Lam. Try it as Alex. Discuss the results.</p>
       </div>
       <div class="sky" aria-hidden="true">
         <svg viewBox="0 0 420 280" preserveAspectRatio="xMaxYMid meet" fill="none">
@@ -140,36 +126,29 @@
         </svg>
       </div>
       <div class="guide" aria-hidden="true"></div>
-      <nav aria-label="Choose a role">
+      <nav aria-label="Start a lesson or choose a role">
+        <a id="teach" href="/?as=teacher&amp;lesson=start#/t/assign/demo">Teach a lesson →</a>
         <a href="/?as=student#/">Try as student</a>
         <a href="/?as=teacher#/t">Try as teacher</a>
       </nav>
     </header>
-    <section class="flow" aria-label="Follow one assignment">
-      <a href="/?as=student#/do/demo/optics" aria-labelledby="answer" aria-describedby="hand-in">
-        <span class="step" aria-hidden="true">1</span>
-        <strong id="answer">Answer “Light at a boundary”</strong>
-        <small id="hand-in">Submit, then select Teacher.</small>
-      </a>
-      <a href="/?as=teacher#/t/results/demo/optics" aria-labelledby="review" aria-describedby="release">
-        <span class="step" aria-hidden="true">2</span>
-        <strong id="review">Review “Light at a boundary”</strong>
-        <small id="release">Release answers, then select Student.</small>
-      </a>
-    </section>
     <div class="paths">
       <section>
         <h2>Student shortcuts</h2>
+        <a href="/?as=student#/do/demo/optics">Answer “Light at a boundary”</a>
         <a href="/?as=student#/assignments">Check assignments</a>
         <a href="/?as=student#/practise/topics">Mix topics across units</a>
         <a href="/?as=student#/review/warmup_p0">Explore a worked example</a>
         <a href="/?as=student#/practise/mistakes">Revisit mistakes</a>
+        <a href="/?as=student#/history">Check past results</a>
       </section>
       <section>
         <h2>Teacher shortcuts</h2>
+        <a href="/?as=teacher#/t/results/demo/optics">Review “Light at a boundary”</a>
         <a href="/?as=teacher#/t/results/demo/warmup">Review class results</a>
         <a href="/?as=teacher#/t/assign/demo">Set an assignment for 4A</a>
         <a href="/?as=teacher#/t/paper/demo/warmup">Preview a paper</a>
+        <a href="/?as=teacher&amp;lesson=paper#/t/paper" target="_blank" rel="noopener">Check diagrams, tables &amp; equations</a>
         <a href="/?as=teacher#/experiments/launch">Compare two launches</a>
       </section>
     </div>
@@ -178,5 +157,16 @@
       <p>Fictional class with AI sample questions. Restart the server to reset the class.</p>
     </footer>
   </main>
+  <script>
+    function showLesson() {
+      const start = document.getElementById('teach');
+      let target;
+      try { target = sessionStorage.getItem('studio:lesson'); } catch {}
+      const resume = /^\/\?as=(student|teacher)&lesson=(start|id\w+)(&view=answers)?#\/[\w/-]+$/.test(target);
+      start.href = resume ? target : '/?as=teacher&lesson=start#/t/assign/demo';
+      start.textContent = resume ? 'Continue lesson →' : 'Teach a lesson →';
+    }
+    window.addEventListener('pageshow', showLesson);
+  </script>
 </body>
 </html>

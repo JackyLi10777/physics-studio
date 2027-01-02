@@ -80,9 +80,13 @@ if (work) work.onmessage = ({data}) => {
 async function ask(op,...args){
  // The original student home usually saves its daily reading choice on open.
  if (reference && !['getDoc','getDocs','count'].includes(op)) return;
- const response=await fetch('/rpc',{method:'POST',headers:{'Content-Type':'application/json','X-Physics':'trial'},body:JSON.stringify({role,op,args})});
+ const creating = op === 'setDoc' && role === 'teacher' && /^classes\/demo\/assignments\/id\w+$/.test(args[0]?.path) &&
+  location.hash === '#/t/assign/demo' && document.querySelector('#lesson-peers');
+ const lesson = creating && creating.checked;
+ const response=await fetch('/rpc',{method:'POST',headers:{'Content-Type':'application/json','X-Physics':'trial'},body:JSON.stringify({role,op,args,lesson})});
  const data=JSON.parse(await response.text(),(k,v)=>v&&typeof v._ms==='number'?new Timestamp(v._ms):v);
  if(data.error)throw Object.assign(Error(data.error),{code:data.code});
+ if (creating) window.dispatchEvent(new CustomEvent('lesson-assigned', {detail:{id:args[0].id, failed:data.result?.simulated === false}}));
  const changed = ['setDoc','updateDoc','deleteDoc'].includes(op) &&
   /^classes\/[^/]+\/assignments\/[^/]+$/.test(args[0]?.path);
  if (changed) {

@@ -133,3 +133,23 @@ export async function seed(fake, Timestamp, callable) {
  fake.user=null;
  return {teacher,student:students[0]};
 }
+
+// The optional lesson uses the same marking routine as the original sample
+// assignments. Each fictional classmate submits once. Alex answers in the UI.
+export async function submitClassmates(fake, callable, assignmentId) {
+ const assignment = fake.store.get('classes/demo/assignments/' + assignmentId);
+ const teacher = fake.user;
+ const choices = ['AAACCCCCCBD', 'BBACCABCDDA', 'AAAACBBBBAD'];
+ try {
+  for (let i = 1; i < 12; i++) {
+   const user = fake.store.get('users/p' + i);
+   if (!user || !fake.store.get('classes/demo').studentEmails.includes(user.email)) continue;
+   fake.user = user;
+   const responses = Object.fromEntries(assignment.questionIds.map((qid, n) =>
+    [qid, choices[n % choices.length][i - 1]]));
+   await callable(null, 'submitAnswers')({classId:'demo', assignmentId, responses});
+  }
+ } finally {
+  fake.user = teacher;
+ }
+}

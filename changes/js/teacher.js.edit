@@ -173,7 +173,7 @@ function assignmentRows(asg, cls, { fresh, uid, returnTo, counted, work, shortcu
   const timing = el("div", { class: "priority-timing" });
   const detail = el("div", { class: "priority-detail", "aria-live": "polite" });
   const actions = el("div", { class: "priority-actions" });
-  let chosen = returnTo?.chosen;
+  let chosen = returnTo?.created ? returnTo.href : returnTo?.chosen;
   function showTask(task, upcoming, now) {
     const { a, cls, due, route, row } = task;
     const held = task.held && due < now;
@@ -1891,7 +1891,7 @@ export async function resultsView(user, classId, assignmentId, updated) {
     }, byEmail);
     if (sum) card.append(sum);
 @@ 734 1 0 @@
-@@ 736 2 83 @@
+@@ 736 2 84 @@
   // Use all the original tags, keeping duplicate concepts and question numbers together.
   const prepare = async (picks, current) => {
     const bank = await getAllQuestions();
@@ -1967,6 +1967,7 @@ export async function resultsView(user, classId, assignmentId, updated) {
     !a.released ? "Release answers & solutions now" : a.reveal === "after_due" ? "Hide until deadline" : "Hide answers & solutions again");
   function syncRelease() {
     const automatic = revealState(scheduled);
+    visible.dataset.ready = String(automatic || !!a.released);
     editBtn.hidden = !editBox.hidden;
     release.hidden = automatic || !editBox.hidden;
     visible.textContent = !a.reveal || a.reveal === "after_submit" ? "Answers after submission"

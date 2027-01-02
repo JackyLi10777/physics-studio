@@ -24,7 +24,7 @@ export function removePreparation(uid, slot) {
   try { sessionStorage.removeItem(prefix(uid) + slot); } catch { /* No storage. */ }
 }
 
-function writePreparation(uid, slot, data) {
+export function writePreparation(uid, slot, data) {
   try {
     sessionStorage.setItem(prefix(uid) + slot, JSON.stringify({ ...data, saved: Date.now() }));
     return true;
