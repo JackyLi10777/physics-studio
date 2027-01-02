@@ -321,7 +321,7 @@ body:has(.projector) > :is(.topbar, #tabbar, #toast) { display: none; }
 .projector .btn { min-height: 44px; }
 .lesson-view {
   display: grid; grid-template-columns: minmax(0, 1fr); gap: 3vw; align-items: start;
-  overflow: auto; padding: clamp(1.25rem, 4vh, 3rem) var(--gutter);
+  overflow: auto; padding: clamp(1.25rem, 4vh, 3rem) var(--gutter); scroll-padding-block:.65rem;
   font-size: clamp(1.1rem, 1.9vw, 2rem);
 }
 .lesson-view > div { min-width: 0; max-width: 45em; width: 100%; justify-self: center; }
@@ -344,6 +344,33 @@ body:has(.projector) > :is(.topbar, #tabbar, #toast) { display: none; }
   border-top:1px solid var(--line); padding-top:.6em;
 }
 .lesson-chart h2 { font-size:1.08em; margin:0 0 .7em; }
+.lesson-prompt {
+  margin:1em 0 0; padding-top:.8em;
+  border-top:1px solid var(--line); text-wrap:pretty; font-weight:600;
+}
+.lesson-view:has(.lesson-answer) .lesson-prompt { display:none; }
+.lesson-tally .tally-fields {
+  display:grid; grid-template-columns:repeat(auto-fit, minmax(3.4em,1fr)); gap:.5em;
+}
+.lesson-tally .tally-fields label { margin:0; text-align:center; font-size:1em; }
+.lesson-tally input {
+  text-align:center; padding:.4em .2em; min-height:44px;
+  font-size:1.05em; font-variant-numeric:tabular-nums;
+}
+.lesson-tally output { display:block; margin:.8em 0; font-weight:700; }
+.lesson-tally .row { gap:.65em; margin:0 0 .5em; }
+.lesson-tally .btn { font-size:1rem; flex:auto; }
+.lesson-compare { width:100%; border-collapse:collapse; text-align:left; line-height:1.4; }
+.lesson-compare th { font-size:.95em; font-weight:700; }
+.lesson-compare tr > * { vertical-align:middle; padding:.32em 0; }
+.lesson-compare tr > :first-child { width:3em; }
+.lesson-compare tr > :not(:first-child) { padding-left:.8em; width:42%; }
+.lesson-compare .muted { float:right; }
+.lesson-compare .lesson-track { margin-top:.18em; clear:both; }
+.lesson-compare td:first-of-type .lesson-track > span { background:var(--muted); }
+.lesson-compare tr:has(.lesson-correct) { color:var(--good); }
+.lesson-compare tr:has(.lesson-correct) .lesson-track > span { background:var(--good); }
+.lesson-view aside:focus-visible { outline:2px solid var(--accent); outline-offset:.25em; }
 .lesson-bars { display:grid; grid-template-columns:repeat(auto-fit, minmax(min(3em, 100%), 1fr)); gap:.4em; }
 .lesson-bar {
   display:grid; align-items:center; gap:.2em;
@@ -473,7 +500,7 @@ body:has(.projector) > :is(.topbar, #tabbar, #toast) { display: none; }
   .lesson-selection { gap: .25rem .5rem; }
   .lesson-selection .btn { flex: 1 0 8rem; padding-inline: .4rem; font-size:.93rem; }
   .lesson-title { width:100%; grid-template-columns:auto minmax(0,1fr); }
-  .lesson-tools .btn { flex: 1; }
+  .lesson-tools .btn { flex: 1; align-self:stretch; }
   .lesson-tools { width: 100%; }
   .lesson-view { padding-block: .85rem; }
   .lesson-nav { justify-content: space-between; }
@@ -485,12 +512,16 @@ body:has(.projector) > :is(.topbar, #tabbar, #toast) { display: none; }
 @media (max-width: 540px) {
   .lesson-selection .lesson-start { flex-grow:1.3; }
   .lesson-start span { display:none; }
+  .projector .lesson-view .qcard .qtext { font-size:1.1em; }
+  .projector .lesson-view .qcard .diagram-open { margin:.6rem auto; }
+  .projector .lesson-view .qcard .optlist { margin-top:.5em; }
   .projector > header .lesson-topic { display: none; }
   .projector > header h1 { margin-right: auto; }
   .projector > footer { padding-bottom: calc(.5rem + env(safe-area-inset-bottom)); }
 }
 @media (max-width: 390px) {
   .slide-jump .slide-total { display:none; }
+  .projector .lesson-tools .btn { padding-inline:.25rem; }
 }
 @media (max-height: 470px) {
   .projector { --gutter: .85rem; }

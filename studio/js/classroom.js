@@ -296,7 +296,7 @@ export function lessonPlan({ items, submitted, canDiscuss, restriction, showQues
 
 function distribution(keys, { counts, blank, submitted }) {
   const bars = el("div", { class: "lesson-bars" });
-  for (const key of [...keys, "Blank"]) {
+  for (const key of blank ? [...keys, "Blank"] : keys) {
     const n = key === "Blank" ? blank : counts[key] || 0;
     const percent = pct(n, submitted);
     bars.append(el("div", { class: "lesson-bar" }, [
@@ -304,7 +304,70 @@ function distribution(keys, { counts, blank, submitted }) {
       el("strong", {}, String(n)), el("span", { class: "muted" }, `${percent}%`),
     ]));
   }
-  return el("div", { class: "lesson-chart" }, [el("h2", {}, `Class responses · ${submitted}`), bars]);
+  // Pick a pair from the hand-ins alone. The answer key must not influence
+  // which choices appear in the discussion prompt, even as a tie-breaker.
+  const ranked = keys.filter(k => counts[k]).sort((a, b) => counts[b] - counts[a]);
+  const pair = ranked.slice(0, 2).sort();
+  const prompt = pair.length === 2 && (ranked.length === 2 || counts[ranked[1]] > counts[ranked[2]])
+    ? `Compare ${pair[0]} and ${pair[1]}. How would you test each idea?` : "What evidence supports your choice?";
+  return el("div", { class: "lesson-chart" }, [el("h2", {}, `Class responses · ${submitted}`), bars,
+    submitted ? el("p", { class: "lesson-prompt" }, prompt) : null]);
+}
+
+// A show of hands is independent of the assignment. Keep the two denominators
+// distinct, even if the same number of students took part.
+function comparison(keys, { counts, blank, submitted }, vote) {
+  function cell(count, total) {
+    if (!total) return el("td", {}, "—");
+    const percent = pct(count, total);
+    return el("td", {}, [
+      el("strong", {}, String(count)), " ", el("span", { class: "muted" }, `${percent}%`),
+      el("div", { class: "lesson-track" }, el("span", { style: `width:${percent}%` })),
+    ]);
+  }
+  const heading = (title, n) => el("th", { scope: "col" }, [title, " · ", String(n)]);
+  return el("div", { class: "lesson-chart" }, el("table", { class: "lesson-compare", "aria-label": "Assignment and show of hands" }, [
+    el("thead", {}, el("tr", {}, [el("th", { "aria-label": "Choice" }),
+      heading("Hand-ins", submitted), heading("Votes", vote.total)])),
+    el("tbody", {}, keys.map(k => el("tr", {}, [
+      el("th", { scope: "row" }, k), cell(counts[k] || 0, submitted), cell(vote.counts[k], vote.total),
+    ])).concat(blank ? [el("tr", {}, [el("th", { scope: "row" }, "Blank"), cell(blank, submitted), el("td", {}, "—")])] : [])),
+  ]));
+}
+
+function tally(keys, vote, cancel, compare) {
+  const inputs = keys.map(key => el("input", {
+    inputmode: "numeric", autocomplete: "off", pattern: "[0-9]{1,3}", placeholder: "0",
+    value: vote?.counts[key] || "", "aria-label": `Votes for ${key}`,
+  }));
+  const total = el("output");
+  const submit = el("button", { class: "btn primary", type: "submit" }, "Compare");
+  const count = () => inputs.reduce((n, input) => n + Number(input.value), 0);
+  function update() {
+    const valid = inputs.every(input => input.validity.valid);
+    const n = count();
+    total.textContent = valid ? `${n} ${n === 1 ? "vote" : "votes"}` : "Enter 0–999 per choice.";
+    submit.disabled = !valid || !n;
+  }
+  const form = el("form", { class: "lesson-chart lesson-tally", oninput: update, onsubmit: async event => {
+    event.preventDefault();
+    if (submit.disabled) return;
+    const counts = Object.fromEntries(keys.map((key, i) => [key, Number(inputs[i].value)]));
+    inputs.forEach(input => { input.readOnly = true; });
+    await compare(submit, { counts, total: count() });
+  } }, [
+    el("h2", {}, "Show of hands"),
+    el("div", { class: "tally-fields" }, keys.map((k, i) => el("label", {}, [k, inputs[i]]))),
+    total, el("div", { class: "row" }, [submit, el("button", { type: "button", class: "btn", onclick: cancel }, "Cancel")]),
+    el("small", { class: "muted" }, "Leaving this slide clears the vote."),
+  ]);
+  form.addEventListener("keydown", event => {
+    if (event.key !== "Escape") return;
+    event.preventDefault();
+    cancel();
+  });
+  update();
+  return form;
 }
 
 // Only classroom material crosses from either private view to a slide.
@@ -373,13 +436,13 @@ function present(slides, hasSubmissions, canDiscuss, start, initial = 0, onRetur
     if (options.length && options.every(o => o.textContent.trim().length < 24 && !o.querySelector("img, table, br"))) {
       question.querySelector(".optlist").classList.add("short-options");
     }
-    const chart = el("aside", { hidden: true });
+    const chart = el("aside", { hidden: true, "aria-label": "Class responses", tabindex: -1 });
     const working = el("div", { class: "lesson-working", "aria-live": "polite" });
     // Either control can finish first. Only mark a currently revealed answer.
     function markResponses() {
       chart.querySelector(".lesson-correct")?.remove();
       if (!working.querySelector(".lesson-answer")) return;
-      const label = [...chart.querySelectorAll(".lesson-bar > span:first-child")].find(node => node.textContent === answer);
+      const label = [...chart.querySelectorAll(".lesson-bar > span:first-child, .lesson-compare tbody th")].find(node => node.textContent === answer);
       label?.append(el("span", { class: "lesson-correct", role: "img", "aria-label": "Correct answer" }));
     }
     const controls = el("div", { class: "lesson-tools" });
@@ -424,6 +487,7 @@ function present(slides, hasSubmissions, canDiscuss, start, initial = 0, onRetur
     controls.append(status);
     function clearReveals() {
       working.querySelector("dialog[open]")?.close();
+      controls.hidden = false;
       view.scrollTop = 0;
       chart.hidden = true;
       chart.replaceChildren();
@@ -486,27 +550,60 @@ function present(slides, hasSubmissions, canDiscuss, start, initial = 0, onRetur
       if (!controls.isConnected) return;
       if (!open) return questionOnly();
       status.remove();
+      let poll;
       if (hasSubmissions) {
-        const show = button("show-distribution", "Show responses", async () => {
-          if (chart.hidden) {
-            const data = await allowed(show, true);
-            if (!data) return;
-            chart.replaceChildren(distribution(slide.keys, data));
+        let vote;
+        function display(data) {
+          chart.hidden = !data;
+          chart.replaceChildren();
+          if (data) {
+            chart.append(vote ? comparison(slide.keys, data, vote) : distribution(slide.keys, data));
             markResponses();
+            chart.scrollIntoView?.({ block: "nearest" });
           }
-          chart.hidden = !chart.hidden;
           show.textContent = chart.hidden ? "Show responses" : "Hide responses";
           show.setAttribute("aria-expanded", String(!chart.hidden));
-          if (!chart.hidden) chart.scrollIntoView?.({ block: "nearest" });
+        }
+        const show = button("show-distribution", "Show responses", async () => {
+          if (!chart.hidden) return display(null);
+          const data = await allowed(show, true);
+          if (data) display(data);
         });
         show.setAttribute("aria-expanded", "false");
-        controls.append(show);
+        poll = button("take-vote", "Take a vote", () => {
+          if (controls.querySelector(":disabled")) return;
+          const restore = !chart.hidden;
+          const cancel = () => {
+            display(null);
+            controls.hidden = false;
+            poll.focus({ preventScroll: true });
+            if (restore) show.click();
+          };
+          const form = tally(slide.keys, vote, cancel, async (submit, counts) => {
+            const data = await allowed(submit, true);
+            if (!data) return;
+            vote = counts;
+            controls.hidden = false;
+            poll.textContent = "Edit vote";
+            display(data);
+            chart.focus({ preventScroll: true });
+          });
+          // Keep the vote independent of anyone's submitted answer. Ask for
+          // hand-in totals only when the teacher explicitly compares them.
+          controls.hidden = true;
+          chart.replaceChildren(form);
+          chart.hidden = false;
+          form.scrollIntoView?.({ block: "nearest" });
+          form.querySelector("input").focus({ preventScroll: true });
+        });
+        controls.append(poll, show);
       }
       if (!answer) { controls.append(el("span", { class: "muted" }, "No answer key.")); return; }
       const correct = [...question.querySelectorAll(".opt")].find((o) => o.querySelector(".optkey")?.textContent === answer);
       const reveal = button("show-answer primary", "Show answer", async () => {
         const show = reveal.getAttribute("aria-expanded") !== "true";
         if (show && !await allowed(reveal)) return;
+        if (poll) poll.hidden = show;
         reveal.setAttribute("aria-expanded", String(show));
         reveal.textContent = show ? "Hide answer" : "Show answer";
         correct?.classList.toggle("right", show);
@@ -551,7 +648,7 @@ function present(slides, hasSubmissions, canDiscuss, start, initial = 0, onRetur
     checkRelease();
   }
   stage.addEventListener("keydown", (event) => {
-    if (event.defaultPrevented || event.altKey || event.metaKey || event.ctrlKey || event.target.closest("input, select, textarea, dialog, [contenteditable]")) return;
+    if (event.defaultPrevented || event.altKey || event.metaKey || event.ctrlKey || event.target.closest("form, input, select, textarea, dialog, [contenteditable]")) return;
     if (event.key === "Escape" && !paused) pause();
     else if (!paused && ["ArrowLeft", "ArrowRight"].includes(event.key)) {
       if (event.target.closest(".wide-columns")) return;

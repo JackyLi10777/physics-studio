@@ -126,7 +126,11 @@ body:has(.signin) :is(#nav,#user) { display:none; }
 @media screen and (max-width:760px) {
   :where(body.signed-in #app :focus-visible:not(dialog *)) { scroll-margin-top:4rem; }
   html:has(#tabbar:not([hidden])) { scroll-padding-bottom:calc(5rem + env(safe-area-inset-bottom)); }
-  .signed-in main { min-width:0; padding-inline:min(1rem,4.3vw); overflow-wrap:anywhere; }
+  /* Studio has no site footer to keep the last action above the fixed tabs. */
+  body.signed-in main {
+    min-width:0; padding-inline:min(1rem,4.3vw); overflow-wrap:anywhere;
+    padding-bottom:calc(5rem + env(safe-area-inset-bottom));
+  }
   .signed-in .topbar { gap:min(.4rem,1.8vw); padding-inline:min(.75rem,3.2vw); }
   .signed-in .brand { min-width:0; white-space:normal; }
   .signed-in .brand .ti { font-size:min(2em,9vw); }
