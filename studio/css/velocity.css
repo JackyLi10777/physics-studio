@@ -54,3 +54,11 @@
   .velocity-predict .btn, .velocity-result, .velocity-lab label { font-size: .875rem; }
   .velocity-lab label, .velocity-result > div { gap: .3rem; grid-template-columns: 6.7em minmax(0,1fr) 5em; }
 }
+
+/* Leave room for all three predictions when the PhySim link wraps. */
+@media (max-width: 32rem) and (max-height: 40rem) {
+  .inquiry.question-lab .v-model > p { margin-bottom: 0; }
+  .question-lab .velocity-lab .v-model svg { margin-block: .25rem; }
+  .inquiry.question-lab .v-observe h3 { margin-block: .35rem 0; }
+  .question-lab .velocity-predict .btn { margin-top: .25rem; }
+}

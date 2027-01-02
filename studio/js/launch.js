@@ -230,6 +230,10 @@ function dropLab(body, reading) {
     height = h;
     flight = fallTime(height);
     clock.seek(clock.fraction);
+    // On short screens the two landing measurements can be below the fold.
+    if (clock.fraction === 1 && !compareSpeed.hidden && body.closest(".question-lab")) {
+      readings.scrollIntoView?.({ block: "nearest" });
+    }
   }));
   function draw(fraction, running) {
     const y0 = ground - height * scale;
