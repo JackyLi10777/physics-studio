@@ -136,8 +136,14 @@
   text-align:left; font-size:1rem; color:var(--muted);
 }
 .review-board .release-status [role=status] { flex:1 1 13rem }
-.review-board .release-status .check-release { margin:0 auto }
+/* Switch the foreground and background together when answers become available. */
+.review-board .release-status .check-release { margin:0 auto; transition:none }
+.assignment-receipt:has(.release-status) .receipt-actions .primary { transition:none }
 .review-board .release-status .check-release:not(.primary) { color:var(--accent); border:none; background:none }
+.assignment-receipt:has(.check-release.primary) .receipt-actions .primary {
+  color:var(--accent); background:transparent; border-color:var(--line); box-shadow:none;
+}
+.assignment-receipt:has(.check-release.primary) .receipt-actions .primary:hover { background:var(--accent-soft) }
 .review-board .review-topics button { border-bottom:1px solid var(--line); min-height:3.1rem }
 .review-board .review-topics button span:first-of-type { color:var(--fg); font-weight:700 }
 .review-board .review-topics-heading h2 { font-size:1.2rem }

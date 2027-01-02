@@ -345,7 +345,7 @@
   .projector .btn { padding:.15rem .25rem }
 }
 
-.teacher-results .editbox:not([hidden]) + .submission-update { display:none; }
+.teacher-results .editbox:not([hidden]) + .submission-update button { display:none; }
 :root .teacher-results .submission-update { margin:.6rem 0; padding:.4rem .75rem; color:var(--fg); background:var(--accent-soft); border:0; border-left:3px solid var(--accent); border-radius:0; }
 .teacher-results:has(.submission-update:not([hidden])) .refresh-submissions { display:none; }
 .submission-update .linkbtn { min-height:44px; font-weight:800; }

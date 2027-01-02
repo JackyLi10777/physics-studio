@@ -6,6 +6,7 @@ const symbol = name => el("i", { class: "ti ti-" + name, "aria-hidden": "true" }
 
 export function featuredAssignment(item, when, { count, resume, temporary }) {
   const total = item.questionIds.length;
+  const action = resume ? "Resume assignment" : "Start assignment";
   return el("section", { class: "path-hero priority-work" }, [
     el("div", {}, [
       el("strong", {}, [symbol("clock"), " ", when]),
@@ -15,8 +16,8 @@ export function featuredAssignment(item, when, { count, resume, temporary }) {
       el("progress", { value: count, max: total, "aria-label": "Questions answered" }),
     ]),
     mascot(),
-    el("a", { class: "btn", "data-assignment": item.id, href: "#/do/" + item.cls.id + "/" + item.id },
-      resume ? "Resume assignment" : "Start assignment"),
+    el("a", { class: "btn", "data-assignment": item.id, href: "#/do/" + item.cls.id + "/" + item.id,
+      "aria-label": action + " · " + item.title }, action),
   ]);
 }
 

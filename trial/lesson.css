@@ -24,6 +24,7 @@
 #lesson-guide .lesson-go { color:var(--wash); background:var(--tone); padding:.55rem 1rem; }
 #lesson-guide a.lesson-go::after { content:"→"; margin-left:.65rem; }
 #lesson-guide .lesson-present { padding:0; text-decoration:underline; text-underline-offset:.2em; }
+#lesson-guide .lesson-pair { margin-left:auto; }
 #lesson-guide [hidden] { display:none; }
 #lesson-guide .lesson-close { width:44px; font:400 1.5rem/1 system-ui; }
 #lesson-guide :is(a,button,input):focus-visible { outline:3px solid var(--tone); outline-offset:2px; }
@@ -32,14 +33,27 @@
   #lesson-guide .lesson-close:hover { text-decoration:none; background:var(--track); }
 }
 @media(max-width:48rem) {
+  #lesson-guide > div, #lesson-guide .lesson-copy { column-gap:.65rem; }
+  #lesson-guide .lesson-pair { padding-inline:0; }
+}
+@media(max-width:44rem) {
   #lesson-guide { font-size:.875rem; }
-  #lesson-guide > div { display:grid; grid-template-columns:auto minmax(0,1fr) auto; gap:.5rem .7rem; padding:.48rem 0; }
+  #lesson-guide > div { display:grid; grid-template-columns:auto minmax(0,1fr) auto; gap:.25rem .7rem; padding:.25rem 0; }
   .lesson-progress i { width:.52rem; }
   .lesson-copy strong { font-size:1rem; }
+  #lesson-guide .lesson-pair { display:none; }
   #lesson-guide .lesson-close { grid-area:1/3; align-self:start; }
   #lesson-guide .lesson-go { grid-column:2/-1; justify-self:start; }
+  /* Keep the hand-off within one row when the page already gives the status. */
+  #lesson-guide:is([data-step=assigned],[data-step=submitted],[data-step=away]) .lesson-copy:not(:has(span)) { display:none; }
+  #lesson-guide:is([data-step=assigned],[data-step=submitted],[data-step=away]) .lesson-go { grid-column:2; }
+  #lesson-guide[data-step=done] .lesson-copy { grid-column:2; }
+  #lesson-guide[data-step=done] .lesson-go { grid-column:3; }
+  #lesson-guide[data-step=answers] .lesson-copy:has(.lesson-present:not([hidden])) strong { display:none; }
+  #lesson-guide[data-step=answers] .lesson-go { grid-column:2; }
   .lesson-copy:has(+ .lesson-go:last-child) { grid-column:2/-1; }
 }
 body:has(.projector) #lesson-guide,body.printmode #lesson-guide { display:none; }
+body:has(#lesson-guide[data-step=editing]) .editbox:not([hidden]) + .submission-update { display:none; }
 @media print { #lesson-guide {display:none} }
 @media(forced-colors:active){ #lesson-guide .lesson-go { border:1px solid ButtonText; } }

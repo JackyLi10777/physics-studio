@@ -158,6 +158,8 @@
     </footer>
   </main>
   <script>
+    const lead = document.querySelector('.lead');
+    const introduction = lead.textContent;
     function showLesson() {
       const start = document.getElementById('teach');
       let target;
@@ -165,6 +167,11 @@
       const resume = /^\/\?as=(student|teacher)&lesson=(start|id\w+)(&view=answers)?#\/[\w/-]+$/.test(target);
       start.href = resume ? target : '/?as=teacher&lesson=start#/t/assign/demo';
       start.textContent = resume ? 'Continue lesson →' : 'Teach a lesson →';
+      lead.textContent = !resume ? introduction :
+        target.includes('lesson=start') ? 'Continue preparing the assignment as Ms Lam.' :
+        target.includes('view=answers') ? 'Read the worked solutions as Alex.' :
+        target.includes('as=teacher') ? 'Review the class results as Ms Lam.' :
+        'Pick up the assignment as Alex.';
     }
     window.addEventListener('pageshow', showLesson);
   </script>

@@ -303,8 +303,10 @@
   .assignment-quiz .question-strip strong { font-size:1rem; }
   .assignment-quiz .question-strip .quiz-layout { font-size:.88rem; }
   .assignment-quiz .question-strip .tour-trigger { padding:0; }
+  .assignment-quiz h1 { margin:.35rem 0 0; }
   .assignment-quiz .quiz-save { min-height:1.4em; text-align:right; flex-basis:100%; }
-  .assignment-quiz progress { margin:.3rem 0 .8rem; }
+  .assignment-quiz progress { margin:.15rem 0 .25rem; height:.375rem; }
+  .assignment-quiz.quiz-guided .quiz-list .qcard { padding-top:.15rem; border-top:0; }
   .assignment-quiz .quiz-layout + .tour-trigger { margin-left:.3rem; }
   .assignment-quiz .submitbar .btn { padding-inline:.55rem; font-size:.92rem; }
   .quiz-active .submitbar .check-answer { font-size:1.18rem; }

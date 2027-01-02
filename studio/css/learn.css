@@ -198,7 +198,7 @@ body:has(.signin) :is(#nav,#user) { display:none; }
   .path-start, .path-continue { border:2px solid ButtonText; }
   .path-start .ti { background:ButtonText; }
 }
-.priority-work { gap:1rem 0; margin-bottom:1rem; }
+.priority-work { gap:1rem 0; margin-bottom:1rem; scroll-margin-block-start:5rem; }
 .priority-work .path-mascot { position:static; width:100%; height:auto; max-height:7.75rem; grid-row:1; grid-column:2; align-self:center; }
 .priority-work > div { min-width:0; }
 .priority-work strong { display:block; text-wrap:balance; }

@@ -232,7 +232,7 @@ async function pathSummary(user, recent) {
   entry.data = await api.myProgress({ path: true });
   entry.expires = Math.min(Date.now() + 60000, entry.data.nextReviewAt ?? Infinity);
   return entry.data;
-@@ 91 0 496 @@
+@@ 91 0 501 @@
   const assignments = el("section", { class: "panel study-work" }, loading("Checking assignments…"));
   const recent = el("div", {}, loading());
   let drafts = practiceDrafts(user.uid);
@@ -308,6 +308,7 @@ async function pathSummary(user, recent) {
   function drawWork(data) {
     if (!active()) return;
     const focused = document.activeElement;
+    const before = page.contains(focused) && focused.getBoundingClientRect();
     const open = [...assignments.querySelectorAll("details[open]")].map(d => !!d.querySelector(".assignment-score"));
     const summary = focused?.tagName === "SUMMARY" && assignments.contains(focused) ? focused.textContent : null;
     priority.querySelector(".priority-work")?.remove();
@@ -330,7 +331,11 @@ async function pathSummary(user, recent) {
         : [...assignments.querySelectorAll("summary")].find(a => a.textContent === summary);
       const parent = same?.closest("details");
       if (parent && !summary) parent.open = true;
-      (same || first).focus({ preventScroll: true });
+      const target = same || first;
+      target.focus({ preventScroll: true });
+      if (before && before.bottom > 0 && before.top < window.innerHeight) {
+        (target.closest(".priority-work") || target).scrollIntoView?.({ block: "nearest", inline: "nearest" });
+      }
     }
     window.clearTimeout(workTimer);
     if (count || submitted.length) workTimer = window.setTimeout(() => drawWork(data), nextWorkChange(data, new Date()));

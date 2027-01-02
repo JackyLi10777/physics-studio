@@ -20,18 +20,24 @@ function guide() {
   const app = document.getElementById('app');
   const bar = document.querySelector('.try');
   const region = el('aside', {id:'lesson-guide', 'aria-label':'Guided lesson', hidden:true});
-  bar.after(region);
   const bookmark = 'studio:lesson';
   const setup = '#/t/assign/demo';
   const draft = readPreparation('t1', 'class:demo');
   const peers = el('input', {id:'lesson-peers', type:'checkbox', checked:!draft});
-  const options = el('label', {}, [peers, 'Simulate 11 classmates handing in their work.']);
+  const options = el('label', {}, [peers, 'Include 11 sample submissions']);
   const preference = bookmark + ':classmates';
-  let added, failed, assigned, screen, saved;
+  let added, failed, assigned, screen, saved, handedIn;
   try {
     saved = sessionStorage.getItem(bookmark);
+    // Going back to an old assignment must not replace a newer lesson.
+    if (performance.getEntriesByType('navigation')[0]?.type === 'back_forward' &&
+        !saved?.includes('lesson=' + id + '#') && !saved?.includes('lesson=' + id + '&')) {
+      clearRoute();
+      return;
+    }
     if (draft && saved?.includes('lesson=start')) peers.checked = sessionStorage.getItem(preference) === 'yes';
   } catch { /* An existing draft always starts with sample submissions off. */ }
+  bar.after(region);
   const prior = draft && !saved?.includes('lesson=start');
   function saveChoice() {
     try { sessionStorage.setItem(preference, peers.checked ? 'yes' : 'no'); } catch {}
@@ -54,15 +60,19 @@ function guide() {
       else sessionStorage.removeItem(bookmark);
     } catch { /* The in-page guide also works without a saved shortcut. */ }
   }
+  function clearRoute() {
+    query.delete('lesson');
+    query.delete('view');
+    history.replaceState(history.state, '', '?' + query + location.hash);
+  }
   function finish() {
     remember(null);
     observer.disconnect();
     window.removeEventListener('lesson-assigned', onAssigned);
+    window.removeEventListener('lesson-report', onReport);
     bar.removeEventListener('click', switchRole);
     region.remove();
-    query.delete('lesson');
-    query.delete('view');
-    history.replaceState(history.state, '', '?' + query + location.hash);
+    clearRoute();
     app.focus({preventScroll:true});
   }
   function switchRole(event) {
@@ -73,6 +83,7 @@ function guide() {
   }
   bar.addEventListener('click', switchRole);
   function onAssigned({detail}) {
+    if (id !== 'start' || (detail.receipt && readPreparation('t1','class:demo')?.pending !== detail.id)) return;
     id = detail.id;
     assigned = true;
     failed = detail.failed;
@@ -80,11 +91,16 @@ function guide() {
     history.replaceState(history.state, '', '?' + query + location.hash);
     remember(route(false));
   }
-  window.addEventListener('lesson-assigned', onAssigned, {once:true});
+  function onReport({detail}) {
+    if (detail.id === id) handedIn = detail.handedIn;
+  }
+  window.addEventListener('lesson-assigned', onAssigned);
+  window.addEventListener('lesson-report', onReport);
 
   function step(key, number, title, hint, action, extra) {
     if (screen === key) return;
     screen = key;
+    region.dataset.step = key;
     const progress = el('span', {class:'lesson-progress', 'aria-label':'Lesson step ' + number + ' of 4'}, [
       number + ' / 4', el('span', {'aria-hidden':true}, [1,2,3,4].map(n => el('i', {class:n <= number ? 'lit' : ''})))
     ]);
@@ -107,9 +123,16 @@ function guide() {
         prior ? 'Use your draft or start in a new tab.' : '';
       const fresh = prior && el('a', {href:route(true), target:'_blank', rel:'noopener'}, 'Open a fresh lesson');
       step('set',1,'Set work for 4A', hint, fresh, options);
-    } else if (teacher && id !== 'start' && hash === '#/t' && saved === route(false) && app.querySelector('.teacher-home')) {
-      step('assigned',2,'Try the assignment as Alex', failed ? 'Some sample submissions could not be added.' : '',
-        link('Open as Alex', route(false)));
+    } else if (teacher && id !== 'start' && saved === route(false) &&
+        ((hash === '#/t' && app.querySelector('.teacher-home')) ||
+         (hash === setup && app.querySelector('p > a')?.hash === '#/t/results/demo/' + id))) {
+      const pair = el('a', {class:'lesson-pair', target:'_blank', rel:'noopener',
+        href:'/?as=student#/do/demo/' + id,
+        title:'Open Alex’s paper in a new tab and keep Ms Lam’s results here',
+        onclick:() => { location.hash = '#/t/results/demo/' + id; },
+      }, 'Open Alex in a new tab ↗');
+      step('assigned',2,'Assignment created', failed ? 'Some sample submissions could not be added.' : '',
+        link('Open as Alex', route(false)), pair);
       if (assigned) {
         assigned = false;
         region.querySelector('.lesson-go').focus({preventScroll:true});
@@ -117,17 +140,29 @@ function guide() {
       }
     } else if (!teacher && hash === '#/do/demo/' + id && app.querySelector('.assignment-quiz')) {
       remember(route(false));
-      step('quiz',2,'Answer as Alex', 'Submit your answers to see how the class did.');
+      step('quiz',2,'Answer as Alex');
     } else if (!teacher && hash === '#/review/' + id + '_p0' && app.querySelector('.assignment-receipt')) {
       const waiting = app.querySelector('.assignment-receipt .release-status');
-      const final = !waiting && query.get('view') === 'answers';
+      const final = !waiting && (query.get('view') === 'answers' || screen === 'submitted' || screen === 'done');
       remember(final ? null : route(true));
       if (final) {
-        step('done',4,'See the working', 'Choose a question below to read its solution.', button('Finish guide',finish));
+        step('done',4,'See the working', '', button('Finish guide',finish));
       } else {
-        step('submitted',3,'Alex has handed in', 'Check which answers the class chose.', link('Review as Ms Lam', route(true)));
+        step('submitted',3,'Alex has handed in', '', link('Review as Ms Lam', route(true)));
       }
     } else if (teacher && hash === '#/t/results/demo/' + id && app.querySelector('.teacher-results')) {
+      if (app.querySelector('.submission-update:not([hidden])')) {
+        remember(route(true));
+        if (app.querySelector('.editbox:not([hidden])')) {
+          step('editing',3,'Class results changed','Save or cancel your edit first.');
+        } else step('updates',3,'Review as Ms Lam','Reload results to continue.');
+        return;
+      }
+      if (handedIn === false) {
+        remember(route(false));
+        step('unfinished',2,'Alex hasn’t handed in yet','',link('Open as Alex', route(false)));
+        return;
+      }
       const released = app.querySelector('.release-row [data-ready]')?.dataset.ready === 'true';
       const answers = route(false, true);
       remember(released ? answers : route(true));
@@ -135,9 +170,10 @@ function guide() {
         // Use the same selected question and release checks as the results page.
         const selected = app.querySelector('.question-index [aria-pressed="true"] span');
         present.hidden = !selected || !!selected.closest('[hidden]');
-        if (!present.hidden) present.textContent = 'Present ' + selected.textContent + ' & take a vote';
-        step('answers',4,'Answers released', '',link('View as Alex', answers), present);
-      } else step('release',3,'Review as Ms Lam','Check the most common errors. When ready, release the answers below.');
+        const restricted = app.querySelector('.discussion-restriction');
+        if (!present.hidden) present.textContent = 'Present ' + selected.textContent + (restricted ? '' : ' & take a vote');
+        step('answers',4,'Alex can see the answers', '',link('View as Alex', answers), present);
+      } else step('release',3,'Review as Ms Lam','Check the class results, then release the answers.');
     } else if (app.firstElementChild?.matches('.error,p:not([role="status"],.muted)')) {
       step('unavailable',1,'Lesson unavailable','',button('Exit guide', finish));
     } else if (app.querySelector('section')) {
@@ -148,6 +184,7 @@ function guide() {
   }
   const observer = new MutationObserver(records => {
     if (records.some(r => r.target === app || r.attributeName === 'data-ready' ||
+        (r.attributeName === 'hidden' && r.target.matches('.submission-update, .editbox')) ||
         (screen === 'answers' && (r.target.matches('.question-analysis') ||
           (r.attributeName === 'hidden' && r.target.parentElement?.matches('.teacher-results')))))) follow();
   });

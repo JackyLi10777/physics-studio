@@ -1470,13 +1470,17 @@ export function showReview({ uid, user, justSubmitted, title, questions, respons
     const { reviewView } = await import("./student.js?v=202701022230");
     if (button.isConnected && location.hash === route && auth.currentUser?.uid === uid) await reviewView(user, result.attemptId);
   }
-@@ 73 3 73 @@
+@@ 73 3 88 @@
     const material = !replaced && history.state?.fromLearn === uid && history.state.explanation ? "Your teacher’s reply and answers" : "Answers";
     const releaseText = r => r.reveal === "manual" ? `${material} will appear when your teacher releases them.`
       : `${material} will appear after the due date${r.dueAt ? ` (${fmtDate(r.dueAt)})` : ""}.`;
     const status = el("span", { role: "status" }, releaseText(result));
     const check = el("button", { type: "button", class: "btn small check-release" }, "Check for answers");
-    let reopen;
+    let reopen, revision = 0;
+    function cancelCheck() {
+      revision++;
+      check.disabled = false;
+    }
     function changed(replaced) {
       reopen = replaced ? "Open latest result" : "Check assignment";
       if (!replaced) {
@@ -1502,19 +1506,21 @@ export function showReview({ uid, user, justSubmitted, title, questions, respons
     }
     check.addEventListener("click", async event => {
       if (!active() || check.disabled) return;
+      const request = revision;
+      const current = () => request === revision && active();
       check.disabled = true;
       check.textContent = "Checking…";
       try {
         if (reopen) return await reopenResult(event);
         const fresh = await api.getReview({ attemptId: result.attemptId });
-        if (!active()) return;
+        if (!current()) return;
         if (fresh.submittedAt !== result.submittedAt) return changed(true);
         if (!fresh.revealed) {
           status.textContent = "Not yet. " + releaseText(fresh);
           return;
         }
         const items = await getQuestions(fresh.questionIds);
-        if (!active()) return;
+        if (!current()) return;
         if (page.querySelector(".fbk-panel:not([hidden]) .primary:disabled")) {
           status.textContent = "Your report is being sent. Check again when it’s finished.";
           return;
@@ -1523,26 +1529,35 @@ export function showReview({ uid, user, justSubmitted, title, questions, respons
           justSubmitted, result: { ...result, ...fresh }, flagged, backHref, next, student,
           reports: openReports(page, restoring) });
       } catch (e) {
-        if (!active()) return;
+        if (!current()) return;
         if (/^(functions\/)?not-found$/.test(e?.code)) changed(false);
         else status.textContent = errMsg(e);
       } finally {
-        check.disabled = false;
-        check.textContent = reopen || "Check for answers";
-        if (active() && document.activeElement === document.body) check.focus({ preventScroll: true });
+        if (request === revision) {
+          check.disabled = false;
+          if (!reopen) check.classList.remove("primary");
+          check.textContent = reopen || "Check for answers";
+          if (active() && document.activeElement === document.body) check.focus({ preventScroll: true });
+        }
       }
     });
     receipt.addEventListener("submission-reset", ({ detail }) => {
       if (result.attemptId === detail.attemptId && result.submittedAt === detail.submittedAt) {
+        cancelCheck();
         changed(false);
       }
     });
-    receipt.addEventListener("refresh-work", event => {
-      if (!reopen && !check.disabled && result.attemptId === event.detail + "_" + uid) {
-        status.textContent = "Your teacher updated this assignment.";
-        check.textContent = "Check for answers";
-      }
-    });
+    // A release notice only changes the invitation. Opening still checks the current result.
+    function assignmentUpdated({ type, detail }) {
+      if (reopen || result.attemptId !== detail + "_" + uid) return;
+      cancelCheck();
+      const released = type === "answers-released";
+      status.textContent = released ? "Your teacher has released the answers." : "Your teacher updated this assignment.";
+      check.textContent = released ? "View answers" : "Check for answers";
+      check.classList.toggle("primary", released);
+    }
+    receipt.addEventListener("refresh-work", assignmentUpdated);
+    receipt.addEventListener("answers-released", assignmentUpdated);
     receipt.append(el("div", { class: "notice release-status" }, [status, check]));
 @@ 77 4 4 @@
   if (reports && result.revealed) receipt.append(el("p", { class: "muted small", role: "status" }, "Answers released."));

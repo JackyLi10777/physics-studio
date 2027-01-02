@@ -1036,7 +1036,17 @@ ok($(".quiz-review-flag"), "the flag survives until the answers are released");
   $(".fbk-report").click();
   $(".fbk-panel select").value = "figure";
   $(".fbk-panel textarea").value = "Check the label";
-@@ 267 0 35 @@
+@@ 267 0 45 @@
+  const review = api.getReview;
+  const held = await review({ attemptId: "manual1_s1" });
+  try {
+    api.getReview = async () => held;
+    $(".check-release").click();
+    $(".assignment-receipt").dispatchEvent(new w.CustomEvent("refresh-work", { detail: "manual1" }));
+    await sleep(0);
+    ok(!$(".solution, .opt.right") && !$(".check-release")?.disabled && byText(".release-status", "updated"),
+      "an earlier check cannot show answers after a teacher update");
+  } finally { api.getReview = review; }
   $(".check-release").click();
   await waitFor(() => $(".solution") && $(".fbk-panel:not([hidden]) textarea"), "answers on the same page");
   ok(!$(".check-release") && $(".fbk-panel select").value === "figure" && $(".fbk-panel textarea").value === "Check the label",

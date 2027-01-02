@@ -106,7 +106,9 @@ const server=http.createServer(async(req,res)=>{
   if (!trial) { res.end(read(local('welcome.html'))); return; }
   const lesson = url.searchParams.has('lesson')
    ? '<link rel="stylesheet" href="/lesson.css"><script type="module" src="/lesson.mjs"></script>' : '';
-  res.end(shell.replace('<script type="module" src="js/app.js',lesson+'<script type="module" src="js/app.js')
+  const tab = role === 'teacher' ? 'Teacher' : 'Student';
+  res.end(shell.replace('<title>Physics Studio', '<title>'+tab+' · Physics Studio')
+    .replace('<script type="module" src="js/app.js',lesson+'<script type="module" src="js/app.js')
     .replace('<header class="topbar">',trialBar(role)+'<header class="topbar">'));return;
  }
  if(/^\/figures\/lab(?:[12456]|103)\.png$/.test(path)&&fake.files.has(path.slice(1))){

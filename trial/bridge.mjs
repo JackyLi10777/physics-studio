@@ -18,12 +18,22 @@ const other = document.querySelector('.try a[href*="as="]:not([aria-current])');
 const original = other?.getAttribute('href');
 const name = other?.querySelector('.account-name');
 const caption = name?.textContent;
-// A presentation temporarily detaches the teacher's results. Refresh that
-// report only after the teacher explicitly returns to the private screen.
-const changedDuringProjection = new Set();
-function refreshReport() {
+// A report may still be loading or be detached during a presentation.
+// Apply changes once the matching private screen has mounted.
+const pendingReports = new Set();
+// A teacher may change access while the student is still loading the result.
+let changedWhileOpening;
+function refreshReceipt(receipt, data) {
+ if (data.reset) receipt.dispatchEvent(new CustomEvent('submission-reset', {detail:data.reset}));
+ const invitation = data.released && receipt.querySelector('.release-status');
+ receipt.dispatchEvent(new CustomEvent(invitation ? 'answers-released' : 'refresh-work', {detail:data.assignment}));
+}
+function refreshReport(id) {
  const notice = document.querySelector('.teacher-results .submission-update');
- if (!notice) return;
+ if (!notice) {
+  pendingReports.add(id);
+  return;
+ }
  if (document.querySelector('.teacher-results .editbox:not([hidden]), dialog[open]')) {
   notice.firstChild.textContent = 'This assignment has changed. ';
   notice.hidden = false;
@@ -32,15 +42,22 @@ function refreshReport() {
 function matchAssignment() {
  if (!name) return;
  let destination;
- if (role === 'student' && document.querySelector('.assignment-receipt')) {
+ const receipt = role === 'student' && document.querySelector('.assignment-receipt');
+ if (receipt) {
   const id = location.hash.match(/^#\/review\/([\w-]+)_p0$/)?.[1];
+  const change = changedWhileOpening;
+  changedWhileOpening = null;
+  if (change && change.assignment === id) refreshReceipt(receipt, change);
   if (demoAssignments.has(id)) destination = '/?as=teacher#/t/results/demo/'+id;
+ } else if (role === 'student' && document.querySelector('.assignment-quiz')) {
+  const id = location.hash.match(/^#\/do\/demo\/([\w-]+)$/)?.[1];
+  if (id) destination = '/?as=teacher#/t/results/demo/'+id;
  } else if (role === 'teacher' && document.querySelector('.teacher-results')) {
   const id = location.hash.match(/^#\/t\/results\/demo\/([\w-]+)$/)?.[1];
   if (id) destination = '/?as=student#/do/demo/'+id;
-  if (changedDuringProjection.delete(id)) refreshReport();
+  if (pendingReports.delete(id)) refreshReport(id);
  }
- if (!document.querySelector('.projector')) changedDuringProjection.clear();
+ if (!document.querySelector('.projector') && !location.hash.startsWith('#/t/results/')) pendingReports.clear();
  other.href = destination || original;
  name.textContent = destination ? (role === 'teacher' ? ' · View assignment' : ' · View results') : caption;
  other.classList.toggle('same-work', !!destination);
@@ -70,43 +87,49 @@ if (work) work.onmessage = ({data}) => {
    document.querySelector('.recall-dialog')?.dispatchEvent(event());
    const flags = document.querySelector('.flagged-sets');
    const receipt = document.querySelector('.assignment-receipt');
-   if (data.reset) {
-    flags?.dispatchEvent(new CustomEvent('submission-reset', {detail:data.reset}));
-    receipt?.dispatchEvent(new CustomEvent('submission-reset', {detail:data.reset}));
-   } else flags?.dispatchEvent(event());
-   receipt?.dispatchEvent(event());
+   flags?.dispatchEvent(data.reset ? new CustomEvent('submission-reset', {detail:data.reset}) : event());
+   if (receipt) refreshReceipt(receipt, data);
+   else if (location.hash === '#/review/'+id+'_p0' || location.hash === '#/do/demo/'+id) changedWhileOpening = data;
   }
  }
  if (role === 'teacher' && data?.changedClass) {
   document.querySelector('.teacher-home')?.dispatchEvent(new CustomEvent('refresh-work', {detail:data.changedClass}));
-  if (document.querySelector('.projector')) changedDuringProjection.add(data.assignment);
-  else if (location.hash === '#/t/results/' + data.changedClass + '/' + data.assignment) refreshReport();
+  if (!document.querySelector('.projector') && location.hash === '#/t/results/' + data.changedClass + '/' + data.assignment) refreshReport(data.assignment);
  }
- if (role === 'teacher' && data?.assignment && !data.submitted) {
-  document.querySelector('.projector .lesson-view')?.dispatchEvent(new CustomEvent('refresh-work', {detail:data.assignment}));
+ if (role === 'teacher' && data?.assignment && document.querySelector('.projector')) {
+  pendingReports.add(data.assignment);
+  if (!data.submitted) document.querySelector('.projector .lesson-view')?.dispatchEvent(new CustomEvent('refresh-work', {detail:data.assignment}));
  }
  if (role === 'teacher' && (data?.submitted || data?.reset)) {
   const matches = hash => data.submitted ? hash === data.submitted : hash.endsWith('/' + data.assignment);
   const link = [...document.querySelectorAll('a.assignment-title')].find(a => matches(a.hash));
   link?.closest('tr')?.querySelector('.submission-count')?.dispatchEvent(new Event('refresh-count'));
-  if (matches(location.hash)) document.querySelector('.teacher-results .submission-update')?.dispatchEvent(new Event('refresh-count'));
+  if (matches(location.hash)) {
+   const guided = document.getElementById('lesson-guide');
+   if (guided && (data.submitted || data.reset?.attemptId===data.assignment+'_p0')) refreshReport(data.assignment);
+   else document.querySelector('.teacher-results .submission-update')?.dispatchEvent(new Event('refresh-count'));
+  }
  }
 };
 async function ask(op,...args){
  // The original student home usually saves its daily reading choice on open.
  if (reference && !['getDoc','getDocs','count'].includes(op)) return;
- const creating = op === 'setDoc' && role === 'teacher' && /^classes\/demo\/assignments\/id\w+$/.test(args[0]?.path) &&
-  location.hash === '#/t/assign/demo' && document.querySelector('#lesson-peers');
+ const assigning = role === 'teacher' && location.hash === '#/t/assign/demo' &&
+  /^classes\/demo\/assignments\/id\w+$/.test(args[0]?.path) && document.getElementById('lesson-guide');
+ const creating = assigning && op === 'setDoc' && document.querySelector('#lesson-peers');
  const lesson = creating?.checked || undefined;
  const response=await fetch('/rpc',{method:'POST',headers:{'Content-Type':'application/json','X-Physics':'trial'},body:JSON.stringify({role,op,args,lesson})});
  const data=JSON.parse(await response.text(),(k,v)=>v&&typeof v._ms==='number'?new Timestamp(v._ms):v);
  if(data.error)throw Object.assign(Error(data.error),{code:data.code});
- if (creating) window.dispatchEvent(new CustomEvent('lesson-assigned', {detail:{id:args[0].id, failed:data.result?.simulated === false}}));
+ // A read of the pending assignment can confirm a write whose response was lost.
+ if (creating || (assigning && op === 'getDoc' && data.result?.value)) {
+  window.dispatchEvent(new CustomEvent('lesson-assigned', {detail:{id:args[0].id, receipt:!creating, failed:data.result?.simulated === false}}));
+ }
  const changed = ['setDoc','updateDoc','deleteDoc'].includes(op) &&
   /^classes\/[^/]+\/assignments\/[^/]+$/.test(args[0]?.path);
  if (changed) {
   const [,changedClass,,assignment] = args[0].path.split('/');
-  work?.postMessage({changedClass,assignment});
+  work?.postMessage({changedClass,assignment,released:op==='updateDoc' && args[1]?.released===true});
  }
  if (op === 'call' && args[0] === 'submitAnswers' && args[1]?.assignmentId) {
   const {classId,assignmentId} = args[1];
@@ -124,6 +147,12 @@ export const getCountFromServer=async q=>{const count=await ask('count',q);retur
 export const getDoc=async ref=>snapshot(await ask('getDoc',ref));
 export async function getDocs(q){
  const docs=(await ask('getDocs',q)).map(snapshot);
+ if (role==='teacher' && q.path==='attempts') {
+  const id = q.filters?.find(([field,op])=>field==='assignmentId' && op==='==')?.[2];
+  if (id && location.hash==='#/t/results/demo/'+id) {
+   window.dispatchEvent(new CustomEvent('lesson-report', {detail:{id, handedIn:docs.some(d=>d.id===id+'_p0')}}));
+  }
+ }
  if (role==='student' && q.path==='classes/demo/assignments') {
   demoAssignments.clear();
   for (const d of docs) demoAssignments.add(d.id);
