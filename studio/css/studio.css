@@ -324,6 +324,7 @@ html:has(dialog[open]:not(.cst-docked)) { overflow:hidden; }
   font:inherit; font-weight:620; text-align:left; color:var(--fg); cursor:pointer;
 }
 .mix-book small { display:block; font-size:.82rem; font-weight:480; line-height:1.45; color:var(--muted); }
+.mix-book .mix-chosen { color:var(--accent); font-weight:650; overflow-wrap:anywhere; }
 .mix-book[aria-expanded="true"] { scroll-margin-bottom: min(7.5rem, 23dvh); }
 .mix-book:enabled::after, .mix-expand::after {
   content:""; width:.43rem; height:.43rem; margin-right:.35rem; flex:none;

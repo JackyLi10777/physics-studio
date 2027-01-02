@@ -274,9 +274,6 @@ export function topicPicker(books, controls, initial, onChange) {
       const row = el("div", { class: "mix-option depth-" + item.level }, [label, toggle]);
       let bookToggle;
       if (useIndex && item.level === 0 && item.numbers.length) {
-        const { numbers } = item;
-        const chapters = chapterRanges(numbers);
-        const detail = (item.book ? "Book " + item.book + " · " : "") + "Ch " + chapters;
         box.setAttribute("aria-label", "Select all of " + item.label);
         label.classList.add("mix-whole");
         label.replaceChildren(box);
@@ -285,7 +282,7 @@ export function topicPicker(books, controls, initial, onChange) {
           paint();
           bookToggle.scrollIntoView?.({ block: "nearest" });
         });
-        bookToggle.append(el("span", {}, [item.scope.topic, el("small", {}, detail)]));
+        bookToggle.append(el("span", {}, [item.scope.topic, el("small")]));
         row.append(bookToggle);
         if (count) row.append(count);
       }
@@ -445,8 +442,20 @@ export function topicPicker(books, controls, initial, onChange) {
             || (item.level === 2 && !show && !subtopics.has(item));
         if (bookToggle) {
           bookToggle.disabled = !browseIndex;
-          if (browseIndex) bookToggle.setAttribute("aria-expanded", String(openBooks.has(item.group)));
-          else bookToggle.removeAttribute("aria-expanded");
+          if (browseIndex) {
+            const open = openBooks.has(item.group);
+            bookToggle.setAttribute("aria-expanded", String(open));
+            const detail = bookToggle.querySelector("small");
+            const picks = !open && box.indeterminate ? preview.filter(child => covers(item, child)) : [];
+            const prefix = item.book ? "Book " + item.book + " · " : "";
+            // A selected subtopic does not imply the whole chapter is included.
+            const scope = picks.some(p => p.level === 2)
+              ? picks.length === 1 ? picks[0].label : picks.length + " topics"
+              : "Ch " + chapterRanges(picks.length ? picks.sort(byChapter).map(p => p.number) : item.numbers);
+            const chosen = !open && (box.checked || box.indeterminate);
+            detail.classList.toggle("mix-chosen", chosen);
+            detail.textContent = prefix + scope + (chosen ? " selected" : "");
+          } else bookToggle.removeAttribute("aria-expanded");
         }
         if (toggle) {
           toggle.hidden = reviewing;
@@ -466,7 +475,7 @@ export function topicPicker(books, controls, initial, onChange) {
       done.disabled = !!query && (!selection.size || (!reviewing && !edited && unmatched.length > 0));
       done.textContent = useMatches && !reviewing && include.checked
         ? (picked.size ? "Add " : "Use ") + matchingChapters.length + (matchingChapters.length === 1 ? " chapter" : " chapters")
-        : picked.size || query ? "Use selection" : "Use all topics";
+        : practice ? "Apply & return" : picked.size || query ? "Use selection" : "Use all topics";
       if (practice) {
         const scopes = preview.map(item => item.scope);
         const { topics, note } = practice.describeMix(scopes, pool);
@@ -483,7 +492,8 @@ export function topicPicker(books, controls, initial, onChange) {
         less.disabled = n <= 1;
         more.disabled = n >= max;
         start.disabled = done.disabled || !n;
-        start.textContent = done.disabled ? "Choose a topic" : n ? (redo ? "Redo " : "Start ") + n + (n === 1 ? " question" : " questions") : "No questions available";
+        start.textContent = done.disabled ? (hits.length ? "Choose a topic" : "No matching topics")
+          : n ? (redo ? "Redo " : "Start ") + n + (n === 1 ? " question" : " questions") : "No questions available";
         practice.suggestSize(coverage, questions, Math.min(available ?? Infinity, topics));
         total.textContent = available != null && !done.disabled ? available + " available" : "";
         const info = [];

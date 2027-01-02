@@ -69,6 +69,15 @@ try {
   // Page Down on the original paper instead of inside that drawer.
   document.querySelector('.cst-panel')?.setAttribute('inert', '');
   await document.fonts.ready;
+  // Keep wide tables reachable with arrow keys while the original buttons
+  // and links stay out of the read-only preview's tab order.
+  for (const panel of document.querySelectorAll('#app .scroll:has(table)')) {
+    panel.setAttribute('role', 'region');
+    panel.setAttribute('aria-label', 'Results by ' + panel.querySelector('th').textContent.toLowerCase());
+    new ResizeObserver(() => {
+      panel.tabIndex = panel.scrollWidth > panel.clientWidth ? 0 : -1;
+    }).observe(panel);
+  }
   window.frameElement?.onReferenceReady?.();
   if (target) {
     target.style.scrollMarginTop = document.querySelector('.topbar').getBoundingClientRect().bottom + 12 + 'px';

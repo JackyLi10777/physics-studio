@@ -1,3 +1,5 @@
+import { outsideHKTime } from '/js/ui.js';
+
 const app = document.getElementById('app');
 const role = document.querySelector('.try').dataset.account;
 const dialog = document.getElementById('compare-home');
@@ -87,7 +89,16 @@ open.onclick = () => {
   const current = question?.isConnected && !question.hidden ? question : app.querySelector('.quiz-list > .qcard:not([hidden])');
   frame.questionId = current?.id;
   const label = current ? 'From Q' + (1 + [...current.parentElement.children].indexOf(current)) : open.dataset.label;
-  document.getElementById('compare-label').textContent = label + ' · View only';
+  // DSE Practice formats dates in the browser's timezone. The same due date
+  // can cross midnight when a teacher compares the two views while abroad.
+  const localTime = outsideHKTime && sourcePage.matches('.student-home,.work-page,.teacher-home,.teacher-results,.results-page,.assignment-quiz');
+  const note = document.getElementById('compare-label');
+  note.textContent = label + ' · View only';
+  if (localTime) {
+    const context = document.createElement('span');
+    context.textContent = label;
+    note.replaceChildren(context, 'View only · Device time');
+  }
   fit.hidden = true;
   frame.onReferenceReady = resize;
   viewport.replaceChildren(frame);
