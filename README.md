@@ -22,6 +22,8 @@ I couldn’t access my teacher’s question bank. I used AI to write the 104 sam
 3. **Review as Ms Lam.** Compare the answers, choose **Release answers & solutions now** and confirm. Try **Present Q2 & take a vote** with the default questions. Choose **Take a vote**, enter a show of hands and select **Compare**. You can reveal the answer and the working separately.
 4. **View as Alex.** After **End presentation → Return to results**, go back to Alex’s paper to see the worked solutions. If you picked the faster ball, check why both balls land together.
 
+**Try two tabs.** On a larger screen, choose **Open Alex in a new tab** after assigning. Put the tabs side by side. When Alex submits, Ms Lam’s count goes from 11 to 12. When she releases the solutions, **View answers** appears on Alex’s page.
+
 ![Question 2 compares 12 submissions with 10 votes. Four students chose A in their homework and eight hands went up for A.](docs/vote.png)
 
 To pick up where you left off, choose **Home → Continue lesson** in the same tab. To try a different assignment, choose **Answer “Light at a boundary”** on the welcome page. Answer one question and go back to **Assignments** (**Work** on a phone). You’ll see **1/3 answered** and a **Resume** button.
@@ -42,12 +44,12 @@ On **Classes**, try **Show me how**. Then switch from **Flight & collisions** to
 | --- | --- | --- |
 | Decide what to do next | The student home page shows assignments due, completed sets and points per answer. | **To hand in** opens your work, **Sets done** opens results, and **Daily card** opens the reading. Work due today takes priority, followed by assignments you’ve started. |
 | Find homework | A table on the home page lists assignments and their status. | Pick a highlighted day in **Next 7 days** to jump to the work due that day. Unsubmitted work moves to **Missing** when the deadline passes. |
-| Choose practice | Pick a book, chapter, subtopic or skill, or leave a filter on All. | On **Learn**, revisit a question you corrected three days ago or focus on the topic with the most mistakes. **Mix topics** lets you pick several chapters across units. |
+| Choose practice | Pick a book, chapter, subtopic or skill, or leave a filter on All. | Pick chapters across units in **Mix topics**. Close a unit to see what you’ve selected. **Apply & return** lets you adjust the rest of the set before starting. |
 | Check an answer | Submit the set to see the answers. | In practice, check and lock one answer at a time. For assignments, the teacher decides when solutions appear. |
 | Revisit a guess | Redo mistakes and blank answers. | Mark a question **Unsure**, even if you get it right. Under **Review → Marked unsure**, choose **Test myself** to try it again without changing your score. |
 | Check what stuck | Redo a question you missed. | In **Review**, choose **Try a different question** under **Kinematics**. After submitting, open **Back to Review** to see your correction alongside your first try at another question on the same idea. |
 | Test a prediction | Open a separate simulation. | Open a linked experiment beside the question. Change one value, compare the two paths and check the calculation. There are 11 experiments to explore. |
-| Set homework | Pick questions, arrange them and create the assignment. | Preview the student’s paper as you edit, save a draft and review the class, deadline and answer settings before assigning. |
+| Set homework | Pick questions, arrange them and create the assignment. | Select a question to see it on the student’s paper. Save a draft or check the class, deadline and answer settings before assigning. |
 | Plan the next lesson | Open the class results and check individual responses. | In **Classes**, choose **Check hand-ins** to see who still owes work, or **Plan discussion** to find common wrong answers. Project selected questions without names or use them to draft a follow-up. |
 | Discuss an answer | Review the choices students submitted. | On a projected question, compare homework with a show of hands. The two columns use their own totals. Leaving the slide clears the vote. |
 

@@ -19,6 +19,8 @@
 3. **講解**　按 **Review as Ms Lam**，查看每題的答對人數。按 **Release answers & solutions now** 並確認。選第 2 題，按 **Present Q2 & take a vote**。開始投影後，畫面只顯示題目和選項。
 4. **再問一次**　請同學舉手表決。按 **Take a vote**，例如在 A 填 8、C 填 2，再按 **Compare**。先讓同學解釋想法，然後按 **Show answer** 和 **Show solution**。
 
+**想同時看師生兩邊的畫面？** 在電腦或較闊的平板派發功課後，按 **Open Alex in a new tab**。把兩個分頁並排，便可看到 Alex 交卷後，老師那邊的交卷人數由 11 變成 12。老師公布解答後，Alex 可直接按 **View answers**。
+
 ![第 2 題的功課及舉手表決結果並排顯示](vote.png)
 
 圖中交卷的 12 人有 4 人選 A，舉手的 10 人則有 8 人選 A。兩欄各按實際人數計算。您只需輸入每個選項的人數，離開該題便會清除票數。這次表決不會更改成績。
@@ -29,7 +31,9 @@
 
 在 **Learn** 或 **Classes** 按頁頂的 **Compare home**（手機顯示 **Compare**），便可查看 [DSE Practice（b8b5e62）](https://github.com/syssch/physics/tree/b8b5e623a8a712528f33d9542f62152248d2dc81) 如何顯示同一班的資料。其他可對照的畫面包括功課清單、選題、作答、成績及編排功課。試試答一題後按 **Compare questions**，查看同一題及剛才選的答案。按 **Back to Studio** 或 Esc 返回原頁，毋須交卷。
 
-編排功課時，對照畫面會顯示原版的空白表格。手機上可左右滑動查看較寬的選題欄。返回試用版後，剛才編排的題目仍會保留。
+編排功課時，對照畫面會顯示原版的空白表格。手機上可按 **Fit width** 看整張表格，按 **Actual size** 放大查看。回到試用版，剛才編排的題目仍會保留。
+
+如裝置設在其他時區，原版對照頁會標示 **Device time**。同一個交功課限期，原版按裝置時間顯示，Physics Studio 則按香港時間顯示。
 
 - **學生**　**To hand in** 可查看待交功課，**Sets done** 可翻查成績，**Daily card** 可直接閱讀當天的解說。首頁會先顯示今天到期的功課，其次是已開始作答的功課。
 - **老師**　按 **Show me how** 可跟着畫面逐步試用。按深藍色橫欄內的功課名稱，從 **Flight & collisions** 轉到 **Motion essentials**，看看限期、交卷人數和可用操作如何轉換。
@@ -58,6 +62,8 @@
 
 若 Alex 答對了，但沒有把握，可在該題按 **Unsure**，再到 **Review → Marked unsure** 按 **Test myself**，先遮起答案重做一次。自測不會改動原來的分數。
 
+想把幾個課題放在同一份練習，可在 **Learn → Mix topics** 跨單元選題。收起單元後，仍可核對已選章節。按 **Apply & return** 返回設定頁，再選題數。
+
 **Learn** 會適時提醒 Alex 重做三天前改正的題目。若暫時沒有到期的題目，便會優先建議重溫錯題最多的課題。
 
 想知道 Alex 換一條題目是否仍會答對，可在剛開啟的試用班別選 **Revisit mistakes**，在 **Kinematics** 下按 **Try a different question**。交卷後按 **Back to Review**，可並排查看改正原題的日期和首次作答另一題的結果。按日期可重看作答紀錄。
@@ -66,7 +72,7 @@
 
 ## 再試一次派功課
 
-切換至老師身分，開啟 **Classes**。在 **4A Physics** 旁按 **New assignment**，填寫名稱，按 **Add question** 選兩題，再按 **Done**。調整題目次序時，可在 **Student preview** 查看學生會看到的內容。
+切換至老師身分，開啟 **Classes**。在 **4A Physics** 旁按 **New assignment**，填寫名稱，按 **Add question** 選兩題，再按 **Done**。同一課題的題目可按題幹辨認。點選題目，**Student preview** 便會顯示學生看到的內容。
 
 按 **Review assignment** 核對班別、限期及公布答案的時間，最後按 **Assign to 4A Physics**。學生的 **To do** 清單會出現新功課。若只想稍後繼續編輯，可按 **Save draft**，保留原來的分頁。
 
@@ -89,6 +95,8 @@
 下圖以 **Motion essentials** 為例。投影時，若在同一瀏覽器的另一個分頁收回解答，投影會切回題目。重新公布後，您可自行決定何時再展示答案。
 
 ![逐題比較答錯、漏答和最常選錯的答案](discussion.png)
+
+用 **Present selected** 講解完第 2 題後，停止分享畫面，再返回 **Class discussion**。按 **View Q2 results** 可直接重看這題的作答分佈，按 **Draft for Q2** 可就這題的課題草擬跟進練習。
 
 ## 在手機上重做實驗
 

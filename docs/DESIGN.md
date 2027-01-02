@@ -22,11 +22,15 @@ The launcher normalises line endings, substitutes example email domains and upda
 
 The original assignment list is on Home. The original assignment editor starts blank and leaves the Studio draft alone. During a quiz, the preview reads the selections on the current screen, including unsaved choices. Teacher results use the same assignment ID. A released student receipt stays in Studio.
 
+Both quiz layouts follow the question the student last used or jumped to. On narrow screens, **Fit width** scales the reference editor only. The original time labels use the device clock. Studio shows school deadlines in Hong Kong time.
+
 In Studio, **Learn** links the counters to the corresponding work and results. A hand-in or reset in another tab invalidates the earlier progress request. **Classes** uses the submission count already loaded for each assignment. Changing the selected title updates the deadline and actions without opening a report. When another teacher tab publishes or edits an assignment, the dashboard reloads just that class, keeping the current selection where possible. The teacher tour skips actions that are unavailable, such as a discussion before anyone submits.
 
 ## Follow one assignment
 
 The optional [lesson guide](../trial/lesson.mjs) starts with an editable draft and follows the ID of the assignment actually created. [submitClassmates](../trial/seed.mjs) uses the sample submission handler for the other 11 students if requested. Alex submits through the normal quiz. The role links, classmates and same-tab guide bookmark belong to the demo. Leave them out of a school integration.
+
+**Open Alex in a new tab** keeps the guide on Ms Lam’s results. The [trial bridge](../trial/bridge.mjs) uses `BroadcastChannel` on one local origin. A notice prompts a fresh read. The guide checks for Alex’s own submission, even if other students have submitted. An open editor keeps its draft, and a presentation waits for a private screen before refreshing the report. A teacher update supersedes a student’s pending check for answers. The review API decides which solutions can be shown.
 
 1. In `.studio/js/student.js`, `loadAssignments` reads the student’s assignments and submissions separately from the recent practice feed. A long run of practice should never make a submitted assignment look unfinished.
 2. [assignments.js](../studio/js/assignments.js) groups the rows by status and due date. The seven-day strip uses Hong Kong dates. A timer updates the list at the next deadline or midnight. **Missing** means the deadline has passed and there is no submission. The class filter appears when there are multiple classes. Returning to the list restores the relevant row or offers a link to its new section.
